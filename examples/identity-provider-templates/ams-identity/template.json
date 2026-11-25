@@ -1,0 +1,21 @@
+{
+  "id": "ams-identity",
+  "name": "ams.identity",
+  "description": "Sign in with ams.identity. You enter the address of your tenant, client ID and secret.",
+  "order": 20,
+  "provider": { "name": "ams-identity", "displayName": "ams.identity" },
+  "authority": {
+    "input": {
+      "hint": "The OpenID Connect address of your tenant. It ends with /identity/<tenant>/oidc.",
+      "example": "https://identity.example.com/identity/main/oidc"
+    }
+  },
+  "registration": { "kind": "manual" },
+  "requirePar": false,
+  "requireHttps": false,
+  "scopes": "openid profile email",
+  "claims": { "username": "preferred_username", "displayName": "name", "email": "email" },
+  "claimsFromUserInfo": true,
+  "helpUrl": "https://readystackgo.pages.dev/en/docs/configuration/sign-in-with-ams-identity/",
+  "offerInSetup": false
+}

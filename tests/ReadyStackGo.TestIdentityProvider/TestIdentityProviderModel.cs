@@ -98,20 +98,40 @@ public sealed record PendingPairing(
 
 public sealed record PairingCode(string State, string ClientId, string ClientSecret, DateTimeOffset ExpiresAt);
 
-/// <summary>In-memory state of the provider: clients, pushed requests, codes, pairings and the signing key.</summary>
+/// <summary>An authorization code of the UserInfo issuer; it remembers the granted scopes.</summary>
+public sealed record UserInfoGrant(
+    string ClientId,
+    string RedirectUri,
+    string Scope,
+    string? Nonce,
+    string CodeChallenge,
+    TestUser User,
+    DateTimeOffset ExpiresAt);
+
+/// <summary>An access token of the UserInfo issuer: whose claims it reads and with which scopes.</summary>
+public sealed record AccessGrant(TestUser User, string Scope, DateTimeOffset ExpiresAt);
+
+/// <summary>
+/// In-memory state of the provider: clients, pushed requests, codes, pairings and the signing
+/// keys (RSA for the main issuer, EC P-256 for the UserInfo issuer).
+/// </summary>
 public sealed class ProviderState : IDisposable
 {
     public static readonly TimeSpan PushedRequestLifetime = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan PairingLifetime = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromMinutes(5);
 
     private readonly RSA _rsa = RSA.Create(2048);
+    private readonly ECDsa _ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
     public ProviderState(TestIdentityProviderOptions options)
     {
         Issuer = NormalizeIssuer(options.Issuer);
         KeyId = Convert.ToHexString(SHA256.HashData(_rsa.ExportRSAPublicKey()))[..16].ToLowerInvariant();
         SigningKey = new RsaSecurityKey(_rsa) { KeyId = KeyId };
+        EcKeyId = Convert.ToHexString(SHA256.HashData(_ecdsa.ExportSubjectPublicKeyInfo()))[..16].ToLowerInvariant();
+        EcSigningKey = new ECDsaSecurityKey(_ecdsa) { KeyId = EcKeyId };
 
         foreach (var client in options.Clients.Where(c => !string.IsNullOrWhiteSpace(c.ClientId)))
         {
@@ -130,9 +150,16 @@ public sealed class ProviderState : IDisposable
     /// <summary>The issuer without trailing slash, the base of all endpoint addresses.</summary>
     public string BaseAddress => Issuer.TrimEnd('/');
 
+    /// <summary>The issuer of <see cref="TestIdentityProvider.UserInfoIssuer"/>: a path, no trailing slash.</summary>
+    public string UserInfoIssuer => BaseAddress + TestIdentityProvider.UserInfoIssuer.Path;
+
     public string KeyId { get; }
 
     public RsaSecurityKey SigningKey { get; }
+
+    public string EcKeyId { get; }
+
+    public ECDsaSecurityKey EcSigningKey { get; }
 
     public ConcurrentDictionary<string, RegisteredClient> Clients { get; } = new(StringComparer.Ordinal);
 
@@ -144,7 +171,22 @@ public sealed class ProviderState : IDisposable
 
     public ConcurrentDictionary<string, PairingCode> PairingCodes { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Authorization requests of the UserInfo issuer that wait for the user's choice.</summary>
+    public ConcurrentDictionary<string, PushedRequest> AuthorizationRequests { get; } = new(StringComparer.Ordinal);
+
+    public ConcurrentDictionary<string, UserInfoGrant> UserInfoCodes { get; } = new(StringComparer.Ordinal);
+
+    public ConcurrentDictionary<string, AccessGrant> AccessTokens { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Test control: the id tokens of the UserInfo issuer carry the email and profile claims too
+    /// (a provider that puts them into the id token and offers UserInfo as well).
+    /// </summary>
+    public volatile bool IdTokenCarriesClaims;
+
     public RSAParameters PublicKey => _rsa.ExportParameters(false);
+
+    public ECParameters EcPublicKey => _ecdsa.ExportParameters(false);
 
     /// <summary>The client if it exists, is not revoked and the secret matches; otherwise null.</summary>
     public RegisteredClient? Authenticate(string? clientId, string? clientSecret)
@@ -175,5 +217,9 @@ public sealed class ProviderState : IDisposable
         return value.EndsWith('/') ? value : value + "/";
     }
 
-    public void Dispose() => _rsa.Dispose();
+    public void Dispose()
+    {
+        _rsa.Dispose();
+        _ecdsa.Dispose();
+    }
 }

@@ -410,6 +410,79 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
 
     #endregion
 
+    #region Example templates (examples/identity-provider-templates)
+
+    private static string ExamplesDirectory => Path.Combine(AppContext.BaseDirectory, "ExampleTemplates");
+
+    [Fact]
+    public void ExampleTemplates_EveryFolderIsAValidTemplate()
+    {
+        var folders = Directory.GetDirectories(ExamplesDirectory).Select(Path.GetFileName).ToList();
+
+        var templates = CreateCatalog(path: ExamplesDirectory, withBuiltIn: false).GetTemplates();
+
+        folders.Should().NotBeEmpty();
+        templates.Select(t => t.Id).Should().BeEquivalentTo(folders, "an example that the catalog skips is of no use to an operator");
+    }
+
+    [Fact]
+    public void ExampleTemplate_AmsIdentity_HasExactlyTheseFields()
+    {
+        var template = CreateCatalog(path: ExamplesDirectory, withBuiltIn: false).GetTemplate("ams-identity");
+
+        template.Should().NotBeNull();
+        template!.Name.Should().Be("ams.identity");
+        template.Description.Should().NotBeNullOrWhiteSpace();
+        template.SetupDescription.Should().Be(template.Description);
+        template.Order.Should().Be(20);
+        template.ProviderName.Should().Be("ams-identity");
+        template.ProviderDisplayName.Should().Be("ams.identity");
+        // The operator enters the address of the tenant.
+        template.HasFixedAuthority.Should().BeFalse();
+        template.AuthorityUrl.Should().BeNull();
+        template.AuthorityInput!.Hint.Should().Contain("/identity/<tenant>/oidc");
+        template.AuthorityInput.Example.Should().StartWith("https://").And.EndWith("/oidc");
+        template.RegistrationKind.Should().Be(RegistrationKinds.Manual);
+        // No PAR endpoint; many installations run on http, so https is not forced.
+        template.RequirePar.Should().BeFalse();
+        template.RequireHttps.Should().BeFalse();
+        template.Scopes.Should().Be("openid profile email");
+        template.Claims.Should().Be(new OidcClaimNames { Username = "preferred_username", DisplayName = "name", Email = "email" });
+        // Email and names are delivered at the UserInfo endpoint.
+        template.ClaimsFromUserInfo.Should().BeTrue();
+        template.HelpUrl.Should().StartWith("https://");
+        // The setup wizard offers only templates with a fixed address and pairing.
+        template.OfferInSetup.Should().BeFalse();
+        template.HasIcon.Should().BeFalse("the logo belongs to the vendor; a distribution adds icon.svg");
+    }
+
+    [Fact]
+    public void ExampleTemplate_AmsIdentity_IsNotBuiltIn()
+    {
+        var builtIn = CreateCatalog(path: Path.Combine(_root, "missing"));
+
+        builtIn.GetTemplate("ams-identity").Should().BeNull("the image offers it only when a distribution or the operator ships it");
+    }
+
+    [Fact]
+    public void ExampleTemplate_AmsIdentity_NextToTheBuiltIns_SortsBetweenWyschAndGenericOidc()
+    {
+        var templates = CreateCatalog(path: ExamplesDirectory).GetTemplates();
+
+        templates.Select(t => t.Id).Should().ContainInConsecutiveOrder("wysch", "ams-identity")
+            .And.EndWith("generic-oidc");
+    }
+
+    [Fact]
+    public void ExampleTemplate_AmsIdentity_CanBeSwitchedOffWithTheEnabledList()
+    {
+        var templates = CreateCatalog(path: ExamplesDirectory, enabled: "wysch,generic-oidc").GetTemplates();
+
+        templates.Select(t => t.Id).Should().Equal("wysch", "generic-oidc");
+    }
+
+    #endregion
+
     #region Invalid templates are skipped
 
     [Theory]
