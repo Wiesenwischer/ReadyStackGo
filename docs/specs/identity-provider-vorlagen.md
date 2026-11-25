@@ -89,7 +89,7 @@ dazu, ohne den Einrichtungslauf neu zu bauen.
   Clients in WYSCH ID. Das ist ein eigenes Vorhaben im Repo WYSCH (Spezifikation `docs/specs/client-kopplung.md`
   dort). Dieses Vorhaben nutzt dessen Protokoll.
 - **Eine Vorlage für ams.Identity.** Der Katalog muss sie ermöglichen (Authority vom Nutzer, Registrierung `manual`),
-  gebaut wird sie in einem eigenen Vorhaben.
+  gebaut wird sie in einem eigenen Vorhaben: [`ams-identity-anmeldung.md`](ams-identity-anmeldung.md).
 - **Rollen oder Rechte aus Claims.** Rollen vergibt weiter nur ReadyStackGo (erster Admin, Einladungen, Benutzerverwaltung).
 - **Abmeldung beim Anbieter** (Single Logout, `end_session_endpoint`) und Refresh-Tokens des Anbieters.
 - **Dynamische Registrierung nach RFC 7591** als eingebaute Art; die Schnittstelle lässt sie später zu.
@@ -176,7 +176,10 @@ unter Settings › Appearance (PR #489) und das bestehende Wizard-Layout. Das Sy
   muss die Ablehnung verständlich anzeigen.
 - **Widerruf:** Wird die Kopplung in WYSCH gelöscht, scheitern Anmeldungen. Soll ReadyStackGo das erkennen und
   „Reconnect“ vorschlagen, und soll das Entfernen eines Providers in ReadyStackGo die Kopplung bei WYSCH mit löschen?
-- **Wo liegt die Vorlage für ams.Identity:** im öffentlichen Repo oder nur in der Distribution, die sie braucht?
+- ~~**Wo liegt die Vorlage für ams.Identity:** im öffentlichen Repo oder nur in der Distribution, die sie braucht?~~
+  Entschieden in [`ams-identity-anmeldung.md`](ams-identity-anmeldung.md) (21.11.2026): nicht eingebaut; die Quelle
+  liegt getestet als Beispiel unter `examples/identity-provider-templates/ams-identity/`, ausgeliefert wird sie von
+  der Distribution oder dem Betreiber über das Vorlagen-Verzeichnis.
 - **Kontoanlage im Wizard:** Hat jemand noch kein WYSCH-Konto, legt er es während der Anmeldung bei WYSCH an. Reichen
   die 15 Minuten dafür, inklusive Bestätigung der E-Mail?
 - **Format der Vorlagen:** eine JSON-Datei je Vorlage mit Symbol als Datei daneben, wie die Theme-Pakete? Der Plan
