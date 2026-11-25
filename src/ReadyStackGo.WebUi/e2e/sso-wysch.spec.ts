@@ -1,8 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { execFileSync } from 'child_process';
-import * as fs from 'fs';
-import * as path from 'path';
-import { fileURLToPath } from 'url';
+import { IDP, RSGO, api, pickTestUser, screenshots, setLocalPassword, signInWithPassword, signOut, testIdp } from './helpers/sso';
 
 /**
  * Single sign-on against the container with the test identity provider (plan
@@ -14,100 +11,7 @@ import { fileURLToPath } from 'url';
  * emergency access), so they run as one serial suite.
  */
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DOCS_IMAGES = path.join(__dirname, '..', '..', 'ReadyStackGo.PublicWeb', 'public', 'images', 'docs');
-const PR_IMAGES = path.join(__dirname, '..', '..', '..', 'docs', 'plans', 'identity-provider-vorlagen', 'bilder');
-const IDP = 'http://localhost:9090';
-// Address of ReadyStackGo in the browser (scripts/sso-e2e.sh sets it when port 8080 is taken).
-const RSGO = (process.env.E2E_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
-const CONTAINER = process.env.RSGO_CONTAINER || 'rsgo-sso-e2e';
-const IDP_CONTAINER = process.env.RSGO_IDP_CONTAINER || 'rsgo-test-idp';
-
-/** Stops or starts the test identity provider ("not reachable" cases, emergency access). */
-async function testIdp(action: 'stop' | 'start') {
-  execFileSync('docker', [action, IDP_CONTAINER]);
-  if (action === 'start') {
-    await expect
-      .poll(async () => {
-        try {
-          return (await fetch(`${IDP}/health`)).ok;
-        } catch {
-          return false;
-        }
-      }, { timeout: 30_000 })
-      .toBe(true);
-  }
-}
-
-fs.mkdirSync(PR_IMAGES, { recursive: true });
-
-async function shot(page: Page, name: string, options: { docs?: string; dark?: boolean } = {}) {
-  await page.waitForLoadState('networkidle');
-  // Colour transitions (focus, error borders, theme) would otherwise be caught halfway.
-  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
-  await page.screenshot({ path: path.join(PR_IMAGES, `${name}.png`), fullPage: true });
-  if (options.docs) {
-    await page.screenshot({ path: path.join(DOCS_IMAGES, options.docs), fullPage: false });
-  }
-  if (options.dark) {
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.evaluate(() => {
-      document.documentElement.dataset.mode = 'dark';
-      document.documentElement.classList.add('dark');
-    });
-    await page.screenshot({ path: path.join(PR_IMAGES, `${name}-dunkel.png`), fullPage: true });
-    await page.evaluate(() => {
-      document.documentElement.dataset.mode = 'light';
-      document.documentElement.classList.remove('dark');
-    });
-    await page.emulateMedia({ colorScheme: 'light' });
-  }
-}
-
-/** Calls the ReadyStackGo API with the token of the signed-in user. */
-async function api<T>(page: Page, method: string, url: string, body?: unknown): Promise<T> {
-  return page.evaluate(
-    async ({ method, url, body }) => {
-      const token = localStorage.getItem('auth_token');
-      const response = await fetch(url, {
-        method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-      });
-      const text = await response.text();
-      return (text ? JSON.parse(text) : undefined) as T;
-    },
-    { method, url, body },
-  );
-}
-
-async function signOut(page: Page) {
-  // A fresh page is still on about:blank, which has no localStorage of the app.
-  if (!page.url().startsWith('http')) await page.goto('/login');
-  await page.evaluate(() => {
-    localStorage.removeItem('auth_token');
-    localStorage.removeItem('auth_user');
-  });
-  await page.goto('/login');
-}
-
-async function signInWithPassword(page: Page, username: string, password: string) {
-  await page.goto('/login');
-  await page.getByPlaceholder('admin@example.com').fill(username);
-  await page.getByPlaceholder('Enter your password').fill(password);
-  await page.getByRole('button', { name: /^Sign in$/ }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15000 });
-}
-
-/** Picks a test user on the sign-in page of the test identity provider. */
-async function pickTestUser(page: Page, name: string) {
-  await expect(page.getByRole('heading', { name: 'Sign in to the test identity provider' })).toBeVisible();
-  await page.getByRole('button', { name: `Sign in as ${name}` }).click();
-}
+const shot = screenshots('identity-provider-vorlagen');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -426,9 +330,7 @@ test.describe('Single sign-on with WYSCH (test identity provider)', () => {
   test('emergency access: rsgo admin set-password inside the container', async ({ page }) => {
     // The provider is down; the password set on the server is the way in.
     await testIdp('stop');
-    const output = execFileSync('docker', ['exec', '-i', CONTAINER, 'rsgo', 'admin', 'set-password', 'alex'], {
-      input: 'Emergency123\n',
-    }).toString();
+    const output = setLocalPassword('alex', 'Emergency123');
     expect(output).toContain("Emergency access: local password set for user 'alex'");
 
     await signInWithPassword(page, 'alex', 'Emergency123');

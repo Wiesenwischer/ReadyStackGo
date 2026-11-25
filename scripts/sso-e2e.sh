@@ -18,10 +18,16 @@ export RSGO_CONTAINER=rsgo-sso-e2e
 export RSGO_SSO_E2E_PORT="${RSGO_SSO_E2E_PORT:-8080}"
 export E2E_BASE_URL="http://localhost:$RSGO_SSO_E2E_PORT"
 TEMPLATES="$ROOT/src/ReadyStackGo.WebUi/e2e/test-data/identity-provider-templates"
+EXAMPLES="$ROOT/examples/identity-provider-templates"
 
 # Without the test templates the built-in template "wysch" points at the real WYSCH.
 if [ ! -f "$TEMPLATES/wysch/template.json" ] || [ ! -f "$TEMPLATES/company-sso/template.json" ]; then
   echo "Test templates missing in $TEMPLATES" >&2
+  exit 1
+fi
+# The example template is mounted as it ships (docker-compose.sso-e2e.yml).
+if [ ! -f "$EXAMPLES/ams-identity/template.json" ]; then
+  echo "Example template missing in $EXAMPLES" >&2
   exit 1
 fi
 
