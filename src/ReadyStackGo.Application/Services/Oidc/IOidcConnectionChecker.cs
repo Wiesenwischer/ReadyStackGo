@@ -2,8 +2,8 @@ namespace ReadyStackGo.Application.Services.Oidc;
 
 /// <summary>
 /// Checks a provider connection from the server, without anyone signing in: discovery,
-/// issuer, endpoints, PAR and (where PAR is offered) client ID and secret. Always fetches a
-/// fresh discovery document.
+/// issuer, endpoints, PAR, the UserInfo endpoint (where the template reads claims from it) and
+/// (where PAR is offered) client ID and secret. Always fetches a fresh discovery document.
 /// </summary>
 public interface IOidcConnectionChecker
 {
@@ -15,19 +15,21 @@ public enum OidcCheckScope
     /// <summary>Checks 1 to 3: discovery, issuer, endpoints (step "Provider address").</summary>
     Discovery,
 
-    /// <summary>All checks, including PAR and client credentials.</summary>
+    /// <summary>All checks, including PAR, the UserInfo endpoint and client credentials.</summary>
     Full
 }
 
 /// <param name="RequirePar">The template requires pushed authorization requests.</param>
 /// <param name="RedirectUri">The real redirect URI, used for the PAR call that checks the credentials.</param>
+/// <param name="ClaimsFromUserInfo">The template reads claims from the UserInfo endpoint, so the discovery must name one.</param>
 public sealed record OidcCheckRequest(
     string Authority,
     string? ClientId,
     string? ClientSecret,
     string Scopes,
     string? RedirectUri,
-    bool RequirePar);
+    bool RequirePar,
+    bool ClaimsFromUserInfo);
 
 public static class OidcCheckIds
 {
@@ -35,6 +37,7 @@ public static class OidcCheckIds
     public const string Issuer = "issuer";
     public const string Endpoints = "endpoints";
     public const string Par = "par";
+    public const string UserInfo = "userinfo";
     public const string Client = "client";
 }
 

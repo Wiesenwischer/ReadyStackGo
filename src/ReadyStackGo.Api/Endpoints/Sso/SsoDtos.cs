@@ -84,6 +84,10 @@ public class TestSignInDto
     public DateTime At { get; set; }
     public string? SignedInAs { get; set; }
     public List<TestSignInClaim> Claims { get; set; } = new();
+
+    /// <summary>Where email, its verified flag, username and display name came from ("idToken" or "userInfo").</summary>
+    public OidcClaimSources? Sources { get; set; }
+
     public string? WarningTitle { get; set; }
     public string? WarningBody { get; set; }
     public string? Error { get; set; }

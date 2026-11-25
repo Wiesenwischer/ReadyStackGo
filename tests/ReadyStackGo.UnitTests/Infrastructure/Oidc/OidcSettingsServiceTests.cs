@@ -103,6 +103,7 @@ public class OidcSettingsServiceTests : IDisposable
         provider.TrustUnverifiedEmail.Should().BeTrue();
         provider.RequirePar.Should().BeFalse();
         provider.Claims.Should().Be(new OidcClaimNames());
+        provider.ClaimsFromUserInfo.Should().BeFalse("old providers keep reading the id token only");
         provider.TestedSignIn.Should().BeNull();
         provider.LastResult.Should().BeNull();
         provider.ReconnectNeeded.Should().BeFalse();
@@ -171,6 +172,44 @@ public class OidcSettingsServiceTests : IDisposable
         read.TestedSignIn.Should().Be(provider.TestedSignIn);
         read.LastResult.Should().Be(provider.LastResult);
         read.HasPassedTestSignInForCurrentConnection.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Add_ClaimsFromUserInfo_RoundTripsAndIsWrittenToTheFile(bool claimsFromUserInfo)
+    {
+        var provider = NewProvider();
+        provider.ClaimsFromUserInfo = claimsFromUserInfo;
+
+        await _sut.AddAsync(provider);
+
+        (await _sut.GetByNameAsync("wysch"))!.ClaimsFromUserInfo.Should().Be(claimsFromUserInfo);
+        (await File.ReadAllTextAsync(OidcFile)).Should().Contain($"\"claimsFromUserInfo\": {(claimsFromUserInfo ? "true" : "false")}");
+    }
+
+    [Fact]
+    public async Task Update_KeepsClaimsFromUserInfo()
+    {
+        var provider = NewProvider();
+        provider.ClaimsFromUserInfo = true;
+        await _sut.AddAsync(provider);
+
+        var read = (await _sut.GetByNameAsync("wysch"))!;
+        read.DisplayName = "Renamed";
+        await _sut.UpdateAsync(read);
+        await _sut.RecordResultAsync("wysch", new OidcLastResult(DateTime.UtcNow, OidcResultKinds.SignIn, true, null), reconnectNeeded: null);
+
+        (await _sut.GetByNameAsync("wysch"))!.ClaimsFromUserInfo.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Clone_CopiesClaimsFromUserInfo()
+    {
+        var provider = NewProvider();
+        provider.ClaimsFromUserInfo = true;
+
+        provider.Clone().ClaimsFromUserInfo.Should().BeTrue();
     }
 
     [Fact]
@@ -402,6 +441,7 @@ public class OidcSettingsServiceTests : IDisposable
         Fingerprint(p => p.DisplayName = "Other").Should().Be(original);
         Fingerprint(p => p.Enabled = false).Should().Be(original);
         Fingerprint(p => p.TrustUnverifiedEmail = true).Should().Be(original);
+        Fingerprint(p => p.ClaimsFromUserInfo = true).Should().Be(original, "the setting comes from the template, not from the connection");
         Fingerprint(p => p.Authority = " https://id.example.com/ ").Should().Be(original);
         Fingerprint(p => p.Scopes = "email  openid profile openid").Should().Be(original);
     }

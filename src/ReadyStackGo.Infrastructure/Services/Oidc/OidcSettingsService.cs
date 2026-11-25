@@ -130,6 +130,7 @@ public class OidcSettingsService : IOidcSettingsService
             DisplayName = p.Claims.DisplayName,
             Email = p.Claims.Email
         },
+        ClaimsFromUserInfo = p.ClaimsFromUserInfo,
         PairedAt = p.PairedAt,
         PairedBy = p.PairedBy,
         TrustUnverifiedEmail = p.TrustUnverifiedEmail,
@@ -171,6 +172,7 @@ public class OidcSettingsService : IOidcSettingsService
                 DisplayName = string.IsNullOrWhiteSpace(c.Claims?.DisplayName) ? defaults.DisplayName : c.Claims.DisplayName,
                 Email = string.IsNullOrWhiteSpace(c.Claims?.Email) ? defaults.Email : c.Claims.Email
             },
+            ClaimsFromUserInfo = c.ClaimsFromUserInfo ?? false,
             PairedAt = c.PairedAt,
             PairedBy = c.PairedBy,
             TrustUnverifiedEmail = c.TrustUnverifiedEmail ?? true,

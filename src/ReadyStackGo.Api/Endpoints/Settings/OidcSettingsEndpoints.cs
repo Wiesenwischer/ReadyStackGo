@@ -343,6 +343,7 @@ public abstract class SetupSessionEndpointBase<TRequest> : Endpoint<TRequest> wh
                 At = session.TestSignIn.At,
                 SignedInAs = session.TestSignIn.SignedInAs,
                 Claims = session.TestSignIn.Claims.ToList(),
+                Sources = session.TestSignIn.Sources,
                 WarningTitle = session.TestSignIn.WarningTitle,
                 WarningBody = session.TestSignIn.WarningBody,
                 Error = session.TestSignIn.Error,

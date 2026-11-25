@@ -41,6 +41,9 @@ public class OidcProviderConfig
 
     public OidcClaimsConfig? Claims { get; set; }
 
+    /// <summary>Read missing claims from the UserInfo endpoint; missing means false.</summary>
+    public bool? ClaimsFromUserInfo { get; set; }
+
     public DateTime? PairedAt { get; set; }
 
     public string? PairedBy { get; set; }
