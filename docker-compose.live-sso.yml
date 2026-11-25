@@ -1,0 +1,39 @@
+# Sign-in against a REAL identity provider with an example template (scripts/live-ams-identity.sh,
+# plan docs/plans/ams-identity-anmeldung.md E9). Never part of CI.
+#   docker compose -p rsgo-live-sso -f docker-compose.yml -f docker-compose.live-sso.yml up -d --build
+# A fresh installation under its own container name and volumes, so it never touches the volumes of
+# a local development stack (rsgo-config, rsgo-data). The example template is mounted as it ships.
+# Like the SSO browser test it uses its own compose network and joins "rsgo-net" as an external
+# network (see docker-compose.sso-e2e.yml for the reason).
+services:
+  readystackgo:
+    container_name: rsgo-live-sso
+    # RSGO_LIVE_PORT moves the stack off 8080. The redirect URI registered at the provider must
+    # use the same address: http://localhost:<port>/api/auth/oidc/ams-identity/callback
+    ports: !override
+      - "127.0.0.1:${RSGO_LIVE_PORT:-8080}:8080"
+    environment:
+      - IdentityProviderTemplates__Path=/app/identity-provider-templates
+      - Wizard__TimeoutSeconds=900
+    volumes:
+      - rsgo-live-sso-config:/app/config
+      - rsgo-live-sso-data:/app/data
+      - rsgo-live-sso-git-cache:/root/.rsgo/git-cache
+      - ./examples/identity-provider-templates/ams-identity:/app/identity-provider-templates/ams-identity:ro
+    networks:
+      - rsgo-deploy-net
+
+volumes:
+  rsgo-live-sso-config:
+    name: rsgo-live-sso-config
+  rsgo-live-sso-data:
+    name: rsgo-live-sso-data
+  rsgo-live-sso-git-cache:
+    name: rsgo-live-sso-git-cache
+
+networks:
+  rsgo-net:
+    name: rsgo-live-sso-net
+  rsgo-deploy-net:
+    name: rsgo-net
+    external: true

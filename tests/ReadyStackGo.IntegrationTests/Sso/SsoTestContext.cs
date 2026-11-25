@@ -46,11 +46,14 @@ public sealed class SsoTestContext : IAsyncDisposable
     /// <summary>
     /// Starts provider and ReadyStackGo. <paramref name="writeTemplates"/> fills the template
     /// directory before the start; by default it holds a "wysch" template that points at the
-    /// test provider (replacing the built-in one).
+    /// test provider (replacing the built-in one). With <paramref name="realNetwork"/>
+    /// ReadyStackGo's named client "Oidc" keeps its production handler and reaches real hosts
+    /// (tests against a real identity provider); the test provider is then out of its reach.
     /// </summary>
     public static async Task<SsoTestContext> StartAsync(
         Dictionary<string, string?>? settings = null,
-        Action<string>? writeTemplates = null)
+        Action<string>? writeTemplates = null,
+        bool realNetwork = false)
     {
         var templateDirectory = Path.Combine(Path.GetTempPath(), "rsgo-idp-templates", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(templateDirectory);
@@ -67,7 +70,7 @@ public sealed class SsoTestContext : IAsyncDisposable
         }
 
         var idp = await TestIdentityProviderHost.StartAsync();
-        var factory = new SsoWebApplicationFactory(idp, allSettings);
+        var factory = new SsoWebApplicationFactory(idp, allSettings, realNetwork);
         // Starts the server.
         _ = factory.Server;
         return new SsoTestContext(idp, factory, templateDirectory);
@@ -244,16 +247,19 @@ public sealed class SsoTestContext : IAsyncDisposable
         }
     }
 
-    private sealed class SsoWebApplicationFactory(TestIdentityProviderHost idp, Dictionary<string, string?> settings)
+    private sealed class SsoWebApplicationFactory(TestIdentityProviderHost idp, Dictionary<string, string?> settings, bool realNetwork)
         : CustomWebApplicationFactory
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings));
-            builder.ConfigureTestServices(services =>
-                services.AddHttpClient(IOidcService.HttpClientName)
-                    .ConfigurePrimaryHttpMessageHandler(idp.CreateServerHandler));
+            if (!realNetwork)
+            {
+                builder.ConfigureTestServices(services =>
+                    services.AddHttpClient(IOidcService.HttpClientName)
+                        .ConfigurePrimaryHttpMessageHandler(idp.CreateServerHandler));
+            }
         }
     }
 }
