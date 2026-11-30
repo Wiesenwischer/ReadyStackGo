@@ -4,11 +4,17 @@ import { defineConfig, devices } from '@playwright/test';
  * Browser test of single sign-on against the container with the test identity provider
  * (scripts/sso-e2e.sh, docker-compose.sso-e2e.yml). Chromium resolves "test-idp" to 127.0.0.1,
  * so the browser and the ReadyStackGo container reach the provider under the same issuer.
- * The spec runs serially: it starts with a fresh installation (setup wizard with WYSCH).
+ * The specs run serially. "sso" starts with a fresh installation (setup wizard with WYSCH) and
+ * leaves the administrator the later projects sign in with, so they depend on it.
  */
+const browser = {
+  ...devices['Desktop Chrome'],
+  viewport: { width: 1440, height: 900 },
+  launchOptions: { args: ['--host-resolver-rules=MAP test-idp 127.0.0.1'] },
+};
+
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['**/sso-*.spec.ts'],
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
@@ -24,13 +30,8 @@ export default defineConfig({
     navigationTimeout: 30 * 1000,
   },
   projects: [
-    {
-      name: 'sso',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1440, height: 900 },
-        launchOptions: { args: ['--host-resolver-rules=MAP test-idp 127.0.0.1'] },
-      },
-    },
+    { name: 'sso', testMatch: ['**/sso-wysch.spec.ts'], use: browser },
+    // A template from the templates directory whose provider delivers claims at UserInfo.
+    { name: 'sso-ams-identity', testMatch: ['**/sso-ams-identity.spec.ts'], dependencies: ['sso'], use: browser },
   ],
 });

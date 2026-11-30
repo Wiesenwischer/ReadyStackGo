@@ -94,6 +94,7 @@ public class SsoSetupService
             RequirePar = template.RequirePar,
             RequireHttps = template.RequireHttps,
             Claims = template.Claims,
+            ClaimsFromUserInfo = template.ClaimsFromUserInfo,
             TrustUnverifiedEmail = false,
             BaseUrl = await _systemConfig.GetConfiguredBaseUrlAsync()
         };
@@ -121,6 +122,7 @@ public class SsoSetupService
             RequirePar = provider.RequirePar,
             RequireHttps = template?.RequireHttps ?? false,
             Claims = provider.Claims,
+            ClaimsFromUserInfo = provider.ClaimsFromUserInfo,
             TrustUnverifiedEmail = provider.TrustUnverifiedEmail,
             BaseUrl = await _systemConfig.GetEffectiveBaseUrlAsync(),
             ClientId = provider.ClientId,
@@ -182,7 +184,7 @@ public class SsoSetupService
         }
 
         var report = await _checker.CheckAsync(
-            new OidcCheckRequest(normalized, null, null, session.Scopes, null, session.RequirePar),
+            new OidcCheckRequest(normalized, null, null, session.Scopes, null, session.RequirePar, session.ClaimsFromUserInfo),
             OidcCheckScope.Discovery, ct);
         session.Discovery = report;
         _sessions.Put(session);
@@ -395,7 +397,7 @@ public class SsoSetupService
             return;
         }
         var report = ForRegistrationKind(await _checker.CheckAsync(
-            new OidcCheckRequest(session.Authority!, session.ClientId, Secret(session), session.Scopes, session.RedirectUri, session.RequirePar),
+            new OidcCheckRequest(session.Authority!, session.ClientId, Secret(session), session.Scopes, session.RedirectUri, session.RequirePar, session.ClaimsFromUserInfo),
             OidcCheckScope.Full, CancellationToken.None), session);
         session.Checks = report;
         session.ChecksFingerprint = Fingerprint(session);
@@ -459,7 +461,7 @@ public class SsoSetupService
     {
         EnsureConnection(session);
         var report = ForRegistrationKind(await _checker.CheckAsync(
-            new OidcCheckRequest(session.Authority!, session.ClientId, Secret(session), session.Scopes, session.RedirectUri, session.RequirePar),
+            new OidcCheckRequest(session.Authority!, session.ClientId, Secret(session), session.Scopes, session.RedirectUri, session.RequirePar, session.ClaimsFromUserInfo),
             OidcCheckScope.Full, ct), session);
 
         session.Checks = report;
@@ -530,7 +532,7 @@ public class SsoSetupService
         {
             var exchange = await _oidc.ExchangeCodeAsync(flow.Snapshot, code, flow.RedirectUri, flow.CodeVerifier, flow.Nonce, ct);
             session.TestSignIn = exchange.Succeeded
-                ? TestSignInResult.FromUserInfo(exchange.UserInfo!, session.Claims, fingerprint, now)
+                ? TestSignInResult.FromUserInfo(exchange.UserInfo!, session.Claims, fingerprint, now, exchange.ClaimSources)
                 : TestSignInResult.Failed(fingerprint, now,
                     exchange.Error == OidcErrorCodes.InvalidClient ? "Client ID and secret rejected" : "The test sign-in failed",
                     exchange.ErrorDescription ?? exchange.Error);
@@ -780,6 +782,7 @@ public class SsoSetupService
         Registration = session.RegistrationKind,
         RequirePar = session.RequirePar,
         Claims = session.Claims,
+        ClaimsFromUserInfo = session.ClaimsFromUserInfo,
         PairedAt = session.PairedAt,
         PairedBy = session.PairedBy,
         TrustUnverifiedEmail = session.TrustUnverifiedEmail

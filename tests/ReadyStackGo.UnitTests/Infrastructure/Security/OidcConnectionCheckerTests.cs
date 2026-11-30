@@ -27,8 +27,9 @@ public class OidcConnectionCheckerTests : IDisposable
         string? clientId = FakeOidcProvider.ClientId,
         string? secret = "client-secret",
         string? redirectUri = RedirectUri,
-        bool requirePar = false) =>
-        new(authority, clientId, secret, "openid profile email", redirectUri, requirePar);
+        bool requirePar = false,
+        bool claimsFromUserInfo = false) =>
+        new(authority, clientId, secret, "openid profile email", redirectUri, requirePar, claimsFromUserInfo);
 
     private Task<OidcCheckReport> Check(OidcCheckRequest? request = null, OidcCheckScope scope = OidcCheckScope.Full) =>
         _sut.CheckAsync(request ?? Request(), scope);
@@ -544,6 +545,110 @@ public class OidcConnectionCheckerTests : IDisposable
         report.FailedCount.Should().Be(2);
         report.ExecutedCount.Should().Be(4);
         report.Passed.Should().BeFalse();
+    }
+
+    #endregion
+
+    #region UserInfo endpoint
+
+    [Fact]
+    public async Task Check_TemplateReadsClaimsFromUserInfo_EndpointOffered_PassesBetweenParAndClient()
+    {
+        _idp.PublishDiscovery(parEndpoint: false, userInfoEndpoint: true);
+
+        var report = await Check(Request(claimsFromUserInfo: true));
+
+        report.Items.Select(i => i.Id).Should().Equal(
+            OidcCheckIds.Discovery, OidcCheckIds.Issuer, OidcCheckIds.Endpoints, OidcCheckIds.Par, OidcCheckIds.UserInfo, OidcCheckIds.Client);
+        var item = Item(report, OidcCheckIds.UserInfo);
+        item.Status.Should().Be(OidcCheckStatus.Passed);
+        item.Title.Should().Be("UserInfo endpoint");
+        item.Code.Should().BeNull();
+        report.Passed.Should().BeTrue();
+        // Discovery, issuer, endpoints and UserInfo ran; PAR and client are skipped without PAR.
+        report.ExecutedCount.Should().Be(4);
+        _idp.Handler.RequestsTo(FakeOidcProvider.UserInfoEndpoint).Should().BeEmpty("the check reads the discovery only");
+    }
+
+    [Fact]
+    public async Task Check_TemplateReadsClaimsFromUserInfo_NoEndpoint_FailsWithUserInfoNotSupported()
+    {
+        _idp.PublishDiscovery(parEndpoint: false, userInfoEndpoint: false);
+
+        var report = await Check(Request(claimsFromUserInfo: true));
+
+        var item = Item(report, OidcCheckIds.UserInfo);
+        item.Status.Should().Be(OidcCheckStatus.Failed);
+        item.Code.Should().Be(OidcErrorCodes.UserInfoNotSupported);
+        item.Title.Should().Be("UserInfo endpoint missing");
+        report.Passed.Should().BeFalse();
+        report.FailedCount.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("/userinfo")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("")]
+    public async Task Check_UserInfoEndpointNotAbsoluteHttp_CountsAsMissing(string endpoint)
+    {
+        _idp.PublishDiscovery(parEndpoint: false, userInfoEndpoint: true, userInfoEndpointUrl: endpoint);
+
+        var report = await Check(Request(claimsFromUserInfo: true));
+
+        Item(report, OidcCheckIds.UserInfo).Code.Should().Be(OidcErrorCodes.UserInfoNotSupported);
+    }
+
+    [Fact]
+    public async Task Check_UserInfoEndpointNotAString_CountsAsMissing()
+    {
+        PublishRawDiscovery(new
+        {
+            issuer = FakeOidcProvider.Authority,
+            authorization_endpoint = FakeOidcProvider.AuthorizationEndpoint,
+            token_endpoint = FakeOidcProvider.TokenEndpoint,
+            jwks_uri = FakeOidcProvider.JwksUrl,
+            userinfo_endpoint = new[] { FakeOidcProvider.UserInfoEndpoint }
+        });
+
+        var report = await Check(Request(claimsFromUserInfo: true));
+
+        Item(report, OidcCheckIds.UserInfo).Status.Should().Be(OidcCheckStatus.Failed);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Check_TemplateDoesNotReadClaimsFromUserInfo_HasNoUserInfoCheck(bool endpointOffered)
+    {
+        _idp.PublishDiscovery(parEndpoint: false, userInfoEndpoint: endpointOffered);
+
+        var report = await Check(Request(claimsFromUserInfo: false));
+
+        report.Items.Should().NotContain(i => i.Id == OidcCheckIds.UserInfo);
+        report.Passed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Check_DiscoveryScope_HasNoUserInfoCheckEvenIfTheTemplateNeedsIt()
+    {
+        _idp.PublishDiscovery(parEndpoint: false, userInfoEndpoint: false);
+
+        var report = await Check(Request(claimsFromUserInfo: true), OidcCheckScope.Discovery);
+
+        report.Items.Select(i => i.Id).Should().Equal(OidcCheckIds.Discovery, OidcCheckIds.Issuer, OidcCheckIds.Endpoints);
+    }
+
+    [Fact]
+    public async Task Check_UserInfoMissingAndSecretRejected_ReportsBoth()
+    {
+        _idp.PublishDiscovery(parEndpoint: true, userInfoEndpoint: false);
+        _idp.Handler.MapJson(FakeOidcProvider.ParEndpoint, "{\"error\":\"invalid_client\"}", HttpStatusCode.Unauthorized);
+
+        var report = await Check(Request(claimsFromUserInfo: true));
+
+        Item(report, OidcCheckIds.UserInfo).Status.Should().Be(OidcCheckStatus.Failed);
+        Item(report, OidcCheckIds.Client).Code.Should().Be(OidcErrorCodes.InvalidClient);
+        report.FailedCount.Should().Be(2);
     }
 
     #endregion

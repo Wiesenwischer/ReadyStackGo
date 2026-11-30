@@ -10,7 +10,8 @@ namespace ReadyStackGo.Infrastructure.Security.Authentication;
 
 /// <summary>
 /// Runs the connection checks of the setup flow from the server (see
-/// <see cref="IOidcConnectionChecker"/>). Each HTTP call is bounded by the timeout of the
+/// <see cref="IOidcConnectionChecker"/>): discovery, issuer, endpoints, PAR, the UserInfo
+/// endpoint where the template needs it, and the client credentials. Each HTTP call is bounded by the timeout of the
 /// named client <see cref="IOidcService.HttpClientName"/> (10 seconds).
 /// </summary>
 public class OidcConnectionChecker : IOidcConnectionChecker
@@ -95,7 +96,19 @@ public class OidcConnectionChecker : IOidcConnectionChecker
                 parOffered ? "Offered by the provider, not used" : "Not offered by this provider and not required by the template"));
         }
 
-        // 5. Client ID and secret, only through PAR (no sign-in needed).
+        // 5. UserInfo endpoint, only for templates that read claims from it. The discovery must
+        // name one; it is called for the first time by the test sign-in.
+        if (request.ClaimsFromUserInfo)
+        {
+            items.Add(OidcEndpointUrls.IsHttp(doc.UserInfoEndpoint)
+                ? new OidcCheckItem(OidcCheckIds.UserInfo, OidcCheckStatus.Passed, "UserInfo endpoint",
+                    "Required by the template and named in the discovery document. Called during the test sign-in.")
+                : new OidcCheckItem(OidcCheckIds.UserInfo, OidcCheckStatus.Failed, "UserInfo endpoint missing",
+                    "The template reads email, username and display name from the UserInfo endpoint, but the provider offers none.",
+                    OidcErrorCodes.UserInfoNotSupported));
+        }
+
+        // 6. Client ID and secret, only through PAR (no sign-in needed).
         if (!parOffered)
         {
             items.Add(new OidcCheckItem(OidcCheckIds.Client, OidcCheckStatus.Skipped, "Client ID and secret",
@@ -237,7 +250,8 @@ public class OidcConnectionChecker : IOidcConnectionChecker
                     Str("token_endpoint"),
                     Str("jwks_uri"),
                     Str("pushed_authorization_request_endpoint"),
-                    requirePar), null, null, null);
+                    requirePar,
+                    Str("userinfo_endpoint")), null, null, null);
             }
             catch (JsonException)
             {
@@ -281,7 +295,8 @@ public class OidcConnectionChecker : IOidcConnectionChecker
         string? TokenEndpoint,
         string? JwksUri,
         string? ParEndpoint,
-        bool RequirePar);
+        bool RequirePar,
+        string? UserInfoEndpoint);
 
     private sealed record DiscoveryFetch(DiscoveryDocument? Document, string? FailureTitle, string? FailureDetail, string? FailureCode)
     {

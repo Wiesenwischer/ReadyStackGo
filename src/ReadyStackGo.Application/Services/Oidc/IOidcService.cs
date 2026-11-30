@@ -26,7 +26,10 @@ public interface IOidcService
 
     /// <summary>
     /// Exchanges the authorization code for tokens, validates the id token (signature,
-    /// issuer, audience, expiry, nonce) and returns the user info.
+    /// issuer, audience, expiry, nonce) and returns the user info. With
+    /// <see cref="OidcProviderSettings.ClaimsFromUserInfo"/> the claims the id token lacks are
+    /// read from the provider's UserInfo endpoint, whose subject must match the id token; an id
+    /// token that carries all of them needs no UserInfo call.
     /// </summary>
     Task<OidcExchangeResult> ExchangeCodeAsync(
         OidcProviderSettings provider,
@@ -49,13 +52,19 @@ public static class OidcErrorCodes
     /// <summary>PAR is required but the provider offers no PAR endpoint.</summary>
     public const string ParNotSupported = "par_not_supported";
 
+    /// <summary>Claims are read from the UserInfo endpoint, but the provider offers none.</summary>
+    public const string UserInfoNotSupported = "userinfo_not_supported";
+
     /// <summary>The provider rejected client ID or secret.</summary>
     public const string InvalidClient = "invalid_client";
 
-    /// <summary>The provider rejected the request (PAR or token), for example the redirect URI.</summary>
+    /// <summary>The provider rejected the request (PAR, token or UserInfo), for example the redirect URI.</summary>
     public const string Rejected = "rejected";
 
-    /// <summary>The id token is missing or invalid (signature, issuer, audience, nonce).</summary>
+    /// <summary>
+    /// The id token is missing or invalid (signature, issuer, audience, nonce), or the UserInfo
+    /// response is unusable (no JSON object, another subject).
+    /// </summary>
     public const string InvalidToken = "invalid_token";
 }
 
@@ -72,7 +81,11 @@ public sealed record OidcExchangeResult(OidcUserInfo? UserInfo, string? Error, s
 {
     public bool Succeeded => UserInfo != null;
 
-    public static OidcExchangeResult Success(OidcUserInfo userInfo) => new(userInfo, null);
+    /// <summary>Where the claims of <see cref="UserInfo"/> came from; null on failure.</summary>
+    public OidcClaimSources? ClaimSources { get; init; }
+
+    public static OidcExchangeResult Success(OidcUserInfo userInfo, OidcClaimSources? claimSources = null) =>
+        new(userInfo, null) { ClaimSources = claimSources };
 
     public static OidcExchangeResult Failure(string error, string? description = null) => new(null, error, description);
 }

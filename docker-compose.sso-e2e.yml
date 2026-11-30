@@ -1,5 +1,7 @@
-# Browser test of single sign-on (scripts/sso-e2e.sh, plan docs/plans/identity-provider-vorlagen.md E29).
-# Adds the test identity provider and points the built-in template "wysch" at it:
+# Browser test of single sign-on (scripts/sso-e2e.sh, plans docs/plans/identity-provider-vorlagen.md E29
+# and docs/plans/ams-identity-anmeldung.md E8).
+# Adds the test identity provider, points the built-in template "wysch" at it and puts the example
+# template "ams-identity" into the templates directory, as a distribution would:
 #   docker compose -f docker-compose.yml -f docker-compose.sso-e2e.yml up -d --build
 # The browser reaches the provider under the same issuer as the container ("test-idp"), because
 # Playwright maps the name to 127.0.0.1 (playwright.sso.config.ts). scripts/sso-e2e.sh waits for
@@ -25,7 +27,10 @@ services:
       - rsgo-sso-e2e-config:/app/config
       - rsgo-sso-e2e-data:/app/data
       - rsgo-sso-e2e-git-cache:/root/.rsgo/git-cache
-      - ./src/ReadyStackGo.WebUi/e2e/test-data/identity-provider-templates:/app/identity-provider-templates:ro
+      # One mount per template: the test templates and the example exactly as it ships.
+      - ./src/ReadyStackGo.WebUi/e2e/test-data/identity-provider-templates/wysch:/app/identity-provider-templates/wysch:ro
+      - ./src/ReadyStackGo.WebUi/e2e/test-data/identity-provider-templates/company-sso:/app/identity-provider-templates/company-sso:ro
+      - ./examples/identity-provider-templates/ams-identity:/app/identity-provider-templates/ams-identity:ro
     networks:
       - rsgo-deploy-net
     depends_on:
@@ -45,6 +50,9 @@ services:
       - Clients__0__ClientId=rsgo-manual
       - Clients__0__ClientSecret=e2e-manual-secret
       - Clients__0__RedirectUris__0=http://localhost:${RSGO_SSO_E2E_PORT:-8080}/api/auth/oidc/company/callback
+      # The same client for the template "ams.identity" at the second issuer
+      # (http://test-idp:9090/identity/main/oidc, claims at the UserInfo endpoint).
+      - Clients__0__RedirectUris__1=http://localhost:${RSGO_SSO_E2E_PORT:-8080}/api/auth/oidc/ams-identity/callback
     networks:
       - rsgo-net
 

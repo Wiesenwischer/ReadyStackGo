@@ -31,6 +31,14 @@ public class OidcProviderSettings
 
     public OidcClaimNames Claims { get; set; } = new();
 
+    /// <summary>
+    /// The provider may deliver email, username and display name at its UserInfo endpoint: after
+    /// the code exchange the claims the id token lacks are read from there. An id token that
+    /// already carries all of them needs no UserInfo call. Copied from the template; off for
+    /// providers created before this setting existed.
+    /// </summary>
+    public bool ClaimsFromUserInfo { get; set; }
+
     /// <summary>When the client credentials were obtained through pairing; null for manual providers.</summary>
     public DateTime? PairedAt { get; set; }
 
@@ -71,6 +79,7 @@ public class OidcProviderSettings
         Registration = Registration,
         RequirePar = RequirePar,
         Claims = Claims with { },
+        ClaimsFromUserInfo = ClaimsFromUserInfo,
         PairedAt = PairedAt,
         PairedBy = PairedBy,
         TrustUnverifiedEmail = TrustUnverifiedEmail,
@@ -133,10 +142,26 @@ public static class OidcConnectionFingerprint
             .OrderBy(s => s, StringComparer.Ordinal));
 }
 
-/// <summary>The identity claims extracted from a validated OIDC id token.</summary>
+/// <summary>
+/// The identity claims of a sign-in: from the validated OIDC id token and, where the provider
+/// has <see cref="OidcProviderSettings.ClaimsFromUserInfo"/>, completed from its UserInfo endpoint.
+/// </summary>
 public record OidcUserInfo(
     string Subject,
     string? Email,
     bool EmailVerified,
     string? Username = null,
     string? DisplayName = null);
+
+/// <summary>The sources an identity claim of a sign-in can come from.</summary>
+public static class OidcClaimSource
+{
+    public const string IdToken = "idToken";
+    public const string UserInfo = "userInfo";
+}
+
+/// <summary>
+/// Where each identity claim of a sign-in came from (<see cref="OidcClaimSource"/>); null for a
+/// claim that did not arrive. Shown with a test sign-in, never used to decide a sign-in.
+/// </summary>
+public sealed record OidcClaimSources(string? Email, string? EmailVerified, string? Username, string? DisplayName);

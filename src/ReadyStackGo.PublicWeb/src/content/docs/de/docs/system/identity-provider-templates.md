@@ -14,6 +14,14 @@ Jeder Single-Sign-On-Provider entsteht aus einer **Vorlage**. Eine Vorlage besch
 
 `wysch` wird zusätzlich im ersten Schritt des Setup-Wizards angeboten.
 
+## Beispielvorlagen
+
+Vorlagen für weitere Anbieter liegen als Beispiele im ReadyStackGo-Repository unter [`examples/identity-provider-templates`](https://github.com/Wiesenwischer/ReadyStackGo/tree/main/examples/identity-provider-templates). Sie sind nicht eingebaut: Eine Distribution oder der Betreiber legt den Ordner ins Vorlagen-Verzeichnis (siehe unten).
+
+| Id | Name | Adresse des Anbieters | Registrierung | Anleitung |
+|----|------|-----------------------|---------------|-----------|
+| `ams-identity` | ams.identity | vom Nutzer eingegeben, `https://<host>/identity/<tenant>/oidc` | `manual` | [Anmeldung mit ams.identity](/de/docs/configuration/sign-in-with-ams-identity/) |
+
 ## Format
 
 Eine Vorlage ist ein Ordner `<id>/` mit `template.json` und optional `icon.svg`:
@@ -58,12 +66,26 @@ identity-provider-templates/
 | `requireHttps` | nein | Die Installation muss HTTPS nutzen (http nur auf localhost) |
 | `scopes` | nein | Muss `openid` enthalten; Standard `openid profile email` |
 | `claims` | nein | Claim-Namen für Benutzername, Anzeigename und E-Mail |
+| `claimsFromUserInfo` | nein | Der Anbieter liefert diese Claims möglicherweise an seinem UserInfo-Endpunkt: ReadyStackGo liest dort, was dem ID-Token fehlt (siehe unten) |
 | `helpUrl` | nein | Link zu weiterer Hilfe |
 | `offerInSetup` | nein | Als Kachel im ersten Wizard-Schritt anbieten (Registrierung muss `pairing` und die Adresse fest sein) |
 
 `icon.svg` ist ein SVG mit höchstens 64 KB. Es wird mit einer abschottenden Content Security Policy ausgeliefert und nur als Bild angezeigt. Vorlagen ohne Symbol zeigen einen Schlüssel.
 
 Ein Provider behält die Einstellungen seiner Vorlage ab dem Anlegen: Ändert sich eine Vorlage später oder verschwindet sie, arbeiten bestehende Provider weiter.
+
+### Claims vom UserInfo-Endpunkt
+
+Normalerweise liest ReadyStackGo E-Mail-Adresse, Benutzername und Anzeigename aus dem **ID-Token**. Manche Anbieter schreiben nur das Subject ins ID-Token und liefern den Rest an ihrem **UserInfo-Endpunkt**. Für sie setzen Sie `"claimsFromUserInfo": true`:
+
+- Nach der Anmeldung ruft ReadyStackGo den UserInfo-Endpunkt aus dem Discovery-Dokument mit dem gerade erhaltenen Access-Token auf, aber nur, wenn dem ID-Token eine der Angaben fehlt. Ein Anbieter, der alles ins ID-Token schreibt, funktioniert mit derselben Vorlage, ohne UserInfo-Aufruf.
+- Die Antwort zählt nur, wenn ihr `sub` das `sub` des geprüften ID-Tokens ist.
+- Ein Claim im ID-Token hat Vorrang; UserInfo füllt, was fehlt. Die E-Mail-Adresse und ob sie bestätigt ist (`email_verified`) kommen immer aus derselben Quelle.
+- Die Prüfungen des Einrichtungslaufs melden ein Discovery-Dokument, das keinen UserInfo-Endpunkt nennt (**UserInfo endpoint missing**). Sie rufen den Endpunkt nicht auf; das tut die Test-Anmeldung.
+- Fehlen Angaben und scheitert der UserInfo-Aufruf, endet die Anmeldung mit einer Meldung, statt mit unvollständigen Angaben anzumelden.
+- Die API-Antwort einer Test-Anmeldung nennt die Quelle jeder Angabe (`sources`: `idToken` oder `userInfo`).
+
+Fragen Sie die Scopes an, mit denen der Anbieter die Claims herausgibt, meist `profile` und `email`.
 
 ## Vorlagen einem Container mitgeben
 

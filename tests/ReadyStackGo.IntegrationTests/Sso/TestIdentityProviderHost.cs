@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using IdpProgram = ReadyStackGo.TestIdentityProvider.Program;
 
@@ -10,12 +11,16 @@ namespace ReadyStackGo.IntegrationTests.Sso;
 
 /// <summary>
 /// The test identity provider (tests/ReadyStackGo.TestIdentityProvider) hosted in-process on a
-/// TestServer under the issuer <see cref="Issuer"/>.
+/// TestServer under the issuer <see cref="Issuer"/>, with its second issuer
+/// <see cref="UserInfoIssuer"/> that hands identity claims out at a UserInfo endpoint.
 /// </summary>
 public sealed class TestIdentityProviderHost : IAsyncDisposable
 {
     public const string Issuer = "http://localhost:9090/";
     public const string Authority = "localhost:9090";
+
+    /// <summary>The second issuer: a path, no trailing slash, no PAR, claims at its UserInfo endpoint.</summary>
+    public const string UserInfoIssuer = "http://localhost:9090/identity/main/oidc";
 
     /// <summary>Base address of ReadyStackGo used by the tests (the default base URL of a fresh installation).</summary>
     public const string RsgoBaseUrl = "http://localhost:5000";
@@ -28,7 +33,7 @@ public sealed class TestIdentityProviderHost : IAsyncDisposable
     public const string PairedStaticClientSecret = "paired-secret-1";
 
     /// <summary>Provider names whose redirect URIs the static clients accept.</summary>
-    public static readonly string[] RegisteredProviderNames = ["oidc", "oidc-2", "Legacy", "wysch"];
+    public static readonly string[] RegisteredProviderNames = ["oidc", "oidc-2", "Legacy", "wysch", "ams-identity"];
 
     private readonly WebApplication _app;
     private readonly TestServer _server;
@@ -50,6 +55,22 @@ public sealed class TestIdentityProviderHost : IAsyncDisposable
 
     /// <summary>When true, ReadyStackGo's calls to the PAR endpoint answer 503 (the client check fails, pairing works).</summary>
     public bool ParUnavailable { get; set; }
+
+    /// <summary>When true, ReadyStackGo's calls to the UserInfo endpoint answer 503.</summary>
+    public bool UserInfoUnavailable { get; set; }
+
+    /// <summary>
+    /// When true, the id tokens of the UserInfo issuer carry the email and profile claims as well
+    /// (a provider that does not need its UserInfo endpoint for a sign-in).
+    /// </summary>
+    public bool IdTokenCarriesClaims
+    {
+        get => State.IdTokenCarriesClaims;
+        set => State.IdTokenCarriesClaims = value;
+    }
+
+    private ReadyStackGo.TestIdentityProvider.ProviderState State =>
+        _app.Services.GetRequiredService<ReadyStackGo.TestIdentityProvider.ProviderState>();
 
     public static async Task<TestIdentityProviderHost> StartAsync()
     {
@@ -111,6 +132,10 @@ public sealed class TestIdentityProviderHost : IAsyncDisposable
                     "Connection refused (test identity provider switched off)");
             }
             if (host.ParUnavailable && request.RequestUri!.AbsolutePath.EndsWith("/par", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { RequestMessage = request };
+            }
+            if (host.UserInfoUnavailable && request.RequestUri!.AbsolutePath.EndsWith("/userinfo", StringComparison.Ordinal))
             {
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { RequestMessage = request };
             }

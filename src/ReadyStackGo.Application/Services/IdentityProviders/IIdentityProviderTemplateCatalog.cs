@@ -54,6 +54,9 @@ public sealed record IdentityProviderTemplate
 
     public OidcClaimNames Claims { get; init; } = new();
 
+    /// <summary>The provider delivers identity claims at its UserInfo endpoint (see <see cref="OidcProviderSettings.ClaimsFromUserInfo"/>).</summary>
+    public bool ClaimsFromUserInfo { get; init; }
+
     public string? HelpUrl { get; init; }
 
     /// <summary>Offered as a tile in the first step of the setup wizard.</summary>

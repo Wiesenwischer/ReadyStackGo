@@ -91,3 +91,5 @@ Exit codes: `0` done, `1` user unknown, `2` password does not meet the rules, `3
 ## Templates of your own
 
 Providers come from templates. Operators and distributions can add or replace templates without changing ReadyStackGo, see [Identity Provider Templates](/en/docs/system/identity-provider-templates/).
+
+A ready-made example is the template for **ams.identity**: [Sign In with ams.identity](/en/docs/configuration/sign-in-with-ams-identity/).

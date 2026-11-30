@@ -9,7 +9,8 @@ using ReadyStackGo.Application.Services.Oidc;
 namespace ReadyStackGo.UnitTests.TestSupport;
 
 /// <summary>A request as seen by <see cref="FakeHttpHandler"/>, with the body already read.</summary>
-internal sealed record RecordedRequest(HttpMethod Method, Uri Uri, string? Body)
+/// <param name="Authorization">The Authorization header as sent ("Bearer ..."), or null.</param>
+internal sealed record RecordedRequest(HttpMethod Method, Uri Uri, string? Body, string? Authorization = null)
 {
     public Dictionary<string, string> Form =>
         Body == null
@@ -44,7 +45,7 @@ internal sealed class FakeHttpHandler : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-        var recorded = new RecordedRequest(request.Method, request.RequestUri!, body);
+        var recorded = new RecordedRequest(request.Method, request.RequestUri!, body, request.Headers.Authorization?.ToString());
         Requests.Add(recorded);
 
         var key = request.RequestUri!.GetLeftPart(UriPartial.Path);
@@ -66,8 +67,8 @@ internal sealed class FakeHttpClientFactory(HttpMessageHandler handler) : IHttpC
 }
 
 /// <summary>
-/// An OpenID provider on top of <see cref="FakeHttpHandler"/>: discovery, JWKS, PAR and token
-/// endpoints, with an RSA key that signs id tokens.
+/// An OpenID provider on top of <see cref="FakeHttpHandler"/>: discovery, JWKS, PAR, token and
+/// UserInfo endpoints, with an RSA key that signs id tokens.
 /// </summary>
 internal sealed class FakeOidcProvider : IDisposable
 {
@@ -93,12 +94,14 @@ internal sealed class FakeOidcProvider : IDisposable
     public static string TokenEndpoint => Authority + "/protocol/openid-connect/token";
     public static string ParEndpoint => Authority + "/protocol/openid-connect/ext/par/request";
     public static string JwksUrl => Authority + "/protocol/openid-connect/certs";
+    public static string UserInfoEndpoint => Authority + "/protocol/openid-connect/userinfo";
 
     public SecurityKey SigningKey => new RsaSecurityKey(_rsa) { KeyId = KeyId };
 
     /// <summary>Publishes a discovery document with the given options.</summary>
     public void PublishDiscovery(bool parEndpoint = true, bool requirePar = false, string? issuer = null,
-        string? authorizationEndpoint = null, string? parEndpointUrl = null, string? tokenEndpoint = null)
+        string? authorizationEndpoint = null, string? parEndpointUrl = null, string? tokenEndpoint = null,
+        bool userInfoEndpoint = false, string? userInfoEndpointUrl = null)
     {
         var doc = new Dictionary<string, object>
         {
@@ -118,16 +121,35 @@ internal sealed class FakeOidcProvider : IDisposable
         {
             doc["require_pushed_authorization_requests"] = true;
         }
+        if (userInfoEndpoint)
+        {
+            doc["userinfo_endpoint"] = userInfoEndpointUrl ?? UserInfoEndpoint;
+        }
         Handler.MapJson(DiscoveryUrl, JsonSerializer.Serialize(doc));
     }
 
     public void PublishParSuccess(string requestUri = "urn:ietf:params:oauth:request_uri:abc") =>
         Handler.MapJson(ParEndpoint, JsonSerializer.Serialize(new { request_uri = requestUri, expires_in = 60 }), HttpStatusCode.Created);
 
-    public void PublishToken(string idToken) =>
-        Handler.MapJson(TokenEndpoint, JsonSerializer.Serialize(new { access_token = "at", token_type = "Bearer", id_token = idToken }));
+    public const string AccessToken = "at";
 
-    public static OidcProviderSettings Settings(bool requirePar = false, OidcClaimNames? claims = null, string? secret = "client-secret") => new()
+    /// <summary>Publishes the token response; <paramref name="accessToken"/> null leaves the access token out.</summary>
+    public void PublishToken(string idToken, string? accessToken = AccessToken)
+    {
+        var response = new Dictionary<string, object> { ["token_type"] = "Bearer", ["id_token"] = idToken };
+        if (accessToken != null)
+        {
+            response["access_token"] = accessToken;
+        }
+        Handler.MapJson(TokenEndpoint, JsonSerializer.Serialize(response));
+    }
+
+    /// <summary>Publishes the UserInfo response (a JSON object unless <paramref name="claims"/> is something else).</summary>
+    public void PublishUserInfo(object claims, HttpStatusCode status = HttpStatusCode.OK) =>
+        Handler.MapJson(UserInfoEndpoint, JsonSerializer.Serialize(claims), status);
+
+    public static OidcProviderSettings Settings(bool requirePar = false, OidcClaimNames? claims = null, string? secret = "client-secret",
+        bool claimsFromUserInfo = false) => new()
     {
         Name = "test",
         DisplayName = "Test",
@@ -136,7 +158,8 @@ internal sealed class FakeOidcProvider : IDisposable
         ClientSecret = secret,
         Scopes = "openid profile email",
         RequirePar = requirePar,
-        Claims = claims ?? new OidcClaimNames()
+        Claims = claims ?? new OidcClaimNames(),
+        ClaimsFromUserInfo = claimsFromUserInfo
     };
 
     /// <summary>Creates a signed id token. <paramref name="claims"/> override or add payload entries (null removes).</summary>

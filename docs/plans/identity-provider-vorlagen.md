@@ -55,8 +55,9 @@ Wiesenwischer/WYSCH#170; dessen Protokoll ist verbindlich.
 **Nicht-Umfang**
 
 - Alles, was die Spezifikation ausschließt: Seite von WYSCH (Wiesenwischer/WYSCH#170), Vorlage für ams.Identity (auch
-  ihr Ablageort, offene Frage der Spezifikation), Rollen aus Claims, Single Logout, Refresh-Tokens, RFC 7591 als
-  eingebaute Art, Vorlagen aus dem Netz, Lokalisierung.
+  ihr Ablageort, offene Frage der Spezifikation; inzwischen eigenes Vorhaben, Plan
+  [`ams-identity-anmeldung.md`](ams-identity-anmeldung.md)), Rollen aus Claims, Single Logout, Refresh-Tokens, RFC 7591
+  als eingebaute Art, Vorlagen aus dem Netz, Lokalisierung.
 - Löschen der Kopplung bei WYSCH, wenn man einen Provider in ReadyStackGo entfernt (E21).
 - Neue Screenshots der übrigen Doku-Seiten; neu entstehen nur die Bilder der geänderten und neuen Seiten (E30).
 

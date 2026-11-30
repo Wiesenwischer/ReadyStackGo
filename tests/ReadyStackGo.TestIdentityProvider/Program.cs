@@ -10,7 +10,9 @@ namespace ReadyStackGo.TestIdentityProvider;
 /// A small OpenID Connect provider for ReadyStackGo's integration and browser tests. It mimics
 /// WYSCH ID: discovery with required pushed authorization requests (PAR) and no userinfo
 /// endpoint, authorization code flow with PKCE S256 and client_secret_post, and the WYSCH client
-/// pairing protocol. Users are picked on a plain HTML page. Not for production use.
+/// pairing protocol. Users are picked on a plain HTML page. A second issuer
+/// (<see cref="UserInfoIssuer"/>) hands the identity claims out at a UserInfo endpoint instead.
+/// Not for production use.
 /// </summary>
 public class Program
 {
@@ -40,6 +42,7 @@ public class Program
         }
 
         MapEndpoints(app, state);
+        UserInfoIssuer.Map(app, state);
         return app;
     }
 
@@ -130,24 +133,7 @@ public class Program
                 return ErrorPage("The request_uri is unknown, expired or belongs to another client.");
             }
 
-            var body = new StringBuilder();
-            body.Append("<h1>Sign in to the test identity provider</h1>");
-            body.Append($"<p>Client <code>{Encode(clientId)}</code> asks you to sign in.</p>");
-            foreach (var user in TestUsers.All)
-            {
-                body.Append($"<form method=\"post\" action=\"{Encode(state.BaseAddress)}/authorize/decision\">");
-                body.Append(Hidden("request_uri", requestUri));
-                body.Append(Hidden("user", user.Id));
-                body.Append($"<button type=\"submit\">Sign in as {Encode(user.Name)}</button> ");
-                body.Append($"<small>{Encode(user.Email)}{(user.EmailVerified ? "" : " (not verified)")}{(user.PreferredUsername == null ? ", no preferred_username" : "")}</small>");
-                body.Append("</form>");
-            }
-            body.Append($"<form method=\"post\" action=\"{Encode(state.BaseAddress)}/authorize/decision\">");
-            body.Append(Hidden("request_uri", requestUri));
-            body.Append(Hidden("cancel", "true"));
-            body.Append("<button type=\"submit\">Cancel</button>");
-            body.Append("</form>");
-            return Page("Sign in", body.ToString());
+            return SignInPage($"{state.BaseAddress}/authorize/decision", "request_uri", requestUri, clientId);
         });
 
         app.MapPost("/authorize/decision", async (HttpRequest request) =>
@@ -450,10 +436,36 @@ public class Program
         }
     }
 
+    /// <summary>
+    /// The page on which a test user is picked (or the sign-in cancelled). Each choice posts
+    /// <paramref name="requestField"/> back to <paramref name="decisionUrl"/>.
+    /// </summary>
+    internal static IResult SignInPage(string decisionUrl, string requestField, string requestValue, string clientId)
+    {
+        var body = new StringBuilder();
+        body.Append("<h1>Sign in to the test identity provider</h1>");
+        body.Append($"<p>Client <code>{Encode(clientId)}</code> asks you to sign in.</p>");
+        foreach (var user in TestUsers.All)
+        {
+            body.Append($"<form method=\"post\" action=\"{Encode(decisionUrl)}\">");
+            body.Append(Hidden(requestField, requestValue));
+            body.Append(Hidden("user", user.Id));
+            body.Append($"<button type=\"submit\">Sign in as {Encode(user.Name)}</button> ");
+            body.Append($"<small>{Encode(user.Email)}{(user.EmailVerified ? "" : " (not verified)")}{(user.PreferredUsername == null ? ", no preferred_username" : "")}</small>");
+            body.Append("</form>");
+        }
+        body.Append($"<form method=\"post\" action=\"{Encode(decisionUrl)}\">");
+        body.Append(Hidden(requestField, requestValue));
+        body.Append(Hidden("cancel", "true"));
+        body.Append("<button type=\"submit\">Cancel</button>");
+        body.Append("</form>");
+        return Page("Sign in", body.ToString());
+    }
+
     private static bool IsAbsoluteHttp(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
-    private static string AppendQuery(string address, Dictionary<string, string?> parameters)
+    internal static string AppendQuery(string address, Dictionary<string, string?> parameters)
     {
         var query = string.Join("&", parameters
             .Where(p => p.Value != null)
@@ -461,10 +473,10 @@ public class Program
         return address + (address.Contains('?') ? "&" : "?") + query;
     }
 
-    private static IResult OAuthError(string error, string description, int status = StatusCodes.Status400BadRequest) =>
+    internal static IResult OAuthError(string error, string description, int status = StatusCodes.Status400BadRequest) =>
         Results.Json(new { error, error_description = description }, statusCode: status);
 
-    private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
+    internal static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     private static string Encode(string value) => WebUtility.HtmlEncode(value);
 
@@ -476,6 +488,6 @@ public class Program
             $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{Encode(title)} · Test identity provider</title></head><body>{body}</body></html>",
             "text/html; charset=utf-8", Encoding.UTF8, status);
 
-    private static IResult ErrorPage(string message) =>
+    internal static IResult ErrorPage(string message) =>
         Page("Error", $"<h1>Error</h1><p role=\"alert\">{Encode(message)}</p>", StatusCodes.Status400BadRequest);
 }

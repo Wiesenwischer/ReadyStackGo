@@ -27,6 +27,7 @@ public class SsoSetupSession
     public bool RequirePar { get; init; }
     public bool RequireHttps { get; init; }
     public required OidcClaimNames Claims { get; init; }
+    public bool ClaimsFromUserInfo { get; init; }
     public bool TrustUnverifiedEmail { get; set; }
 
     public string? BaseUrl { get; set; }
@@ -88,7 +89,11 @@ public record TestSignInResult(
     string? Error,
     string? ErrorDetail)
 {
-    public static TestSignInResult FromUserInfo(OidcUserInfo info, OidcClaimNames claimNames, string fingerprint, DateTime at)
+    /// <summary>Where email, its verified flag, username and display name came from (id token or UserInfo).</summary>
+    public OidcClaimSources? Sources { get; init; }
+
+    public static TestSignInResult FromUserInfo(
+        OidcUserInfo info, OidcClaimNames claimNames, string fingerprint, DateTime at, OidcClaimSources? sources = null)
     {
         var claims = new List<TestSignInClaim>
         {
@@ -107,7 +112,10 @@ public record TestSignInResult(
             return new TestSignInResult(false, at, fingerprint, claims, info.Subject,
                 null, null,
                 "The provider sends no email address",
-                "ReadyStackGo needs the email claim to match accounts and invitations. Request the scope email or set the claim in the template.");
+                "ReadyStackGo needs the email claim to match accounts and invitations. Request the scope email or set the claim in the template.")
+            {
+                Sources = sources
+            };
         }
 
         string? warningTitle = null;
@@ -119,7 +127,10 @@ public record TestSignInResult(
                           "Turn on “Trust unverified email addresses” in the next step only if your provider checks email addresses itself.";
         }
 
-        return new TestSignInResult(true, at, fingerprint, claims, info.Email, warningTitle, warningBody, null, null);
+        return new TestSignInResult(true, at, fingerprint, claims, info.Email, warningTitle, warningBody, null, null)
+        {
+            Sources = sources
+        };
     }
 
     public static TestSignInResult Failed(string fingerprint, DateTime at, string error, string? detail) =>

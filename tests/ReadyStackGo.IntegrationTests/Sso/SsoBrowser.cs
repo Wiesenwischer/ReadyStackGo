@@ -111,15 +111,33 @@ public sealed partial class SsoBrowser : IDisposable
 
     /// <summary>
     /// On the provider's sign-in page (reached through <paramref name="authorizeUrl"/>): picks a
-    /// test user (or cancels) and follows the redirects back to ReadyStackGo.
+    /// test user (or cancels) and follows the redirects back to ReadyStackGo. The main issuer is
+    /// called with a pushed authorization request; the UserInfo issuer offers no PAR, there the
+    /// request travels in the address and the page names it.
     /// </summary>
     public async Task<string> SignInAtProviderAsync(string authorizeUrl, string? userId)
     {
-        var query = System.Web.HttpUtility.ParseQueryString(new Uri(authorizeUrl).Query);
+        var address = new Uri(authorizeUrl);
+        var query = System.Web.HttpUtility.ParseQueryString(address.Query);
         var requestUri = query["request_uri"];
-        requestUri.Should().NotBeNullOrEmpty("the provider is called with a pushed authorization request");
+        Dictionary<string, string> fields;
 
-        var fields = new Dictionary<string, string> { ["request_uri"] = requestUri! };
+        if (address.GetLeftPart(UriPartial.Path).StartsWith(TestIdentityProviderHost.UserInfoIssuer, StringComparison.Ordinal))
+        {
+            requestUri.Should().BeNull("this issuer offers no pushed authorization requests");
+            using var page = await SendAsync(new HttpRequestMessage(HttpMethod.Get, authorizeUrl));
+            var html = await page.Content.ReadAsStringAsync();
+            page.StatusCode.Should().Be(HttpStatusCode.OK, html);
+            var request = RequestField().Match(html).Groups[1].Value;
+            request.Should().NotBeEmpty();
+            fields = new Dictionary<string, string> { ["request"] = request };
+        }
+        else
+        {
+            requestUri.Should().NotBeNullOrEmpty("the provider is called with a pushed authorization request");
+            fields = new Dictionary<string, string> { ["request_uri"] = requestUri! };
+        }
+
         if (userId == null)
         {
             fields["cancel"] = "true";
@@ -129,7 +147,7 @@ public sealed partial class SsoBrowser : IDisposable
             fields["user"] = userId;
         }
 
-        var (url, _) = await SubmitFormAsync($"{TestIdentityProviderHost.Issuer}authorize/decision", fields);
+        var (url, _) = await SubmitFormAsync($"{address.GetLeftPart(UriPartial.Path)}/decision", fields);
         return url;
     }
 
@@ -178,6 +196,9 @@ public sealed partial class SsoBrowser : IDisposable
 
     [GeneratedRegex("name=\"pairing\" value=\"([^\"]+)\"")]
     private static partial Regex PairingField();
+
+    [GeneratedRegex("name=\"request\" value=\"([^\"]+)\"")]
+    private static partial Regex RequestField();
 
     public void Dispose()
     {

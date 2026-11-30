@@ -91,3 +91,5 @@ Exit-Codes: `0` erledigt, `1` Benutzer unbekannt, `2` Passwort erfüllt die Rege
 ## Eigene Vorlagen
 
 Provider entstehen aus Vorlagen. Betreiber und Distributionen können Vorlagen ergänzen oder ersetzen, ohne ReadyStackGo zu ändern, siehe [Identity-Provider-Vorlagen](/de/docs/system/identity-provider-templates/).
+
+Ein fertiges Beispiel ist die Vorlage für **ams.identity**: [Anmeldung mit ams.identity](/de/docs/configuration/sign-in-with-ams-identity/).

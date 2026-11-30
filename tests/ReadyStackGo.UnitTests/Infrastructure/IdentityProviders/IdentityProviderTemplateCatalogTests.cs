@@ -138,6 +138,7 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
         wysch.RequireHttps.Should().BeTrue();
         wysch.OfferInSetup.Should().BeTrue();
         wysch.Claims.DisplayName.Should().Be("nickname");
+        wysch.ClaimsFromUserInfo.Should().BeFalse("WYSCH has no UserInfo endpoint");
         wysch.HasIcon.Should().BeTrue();
         wysch.SetupDescription.Should().NotBe(wysch.Description);
     }
@@ -159,6 +160,7 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
         generic.HasIcon.Should().BeFalse();
         generic.SetupDescription.Should().Be(generic.Description);
         generic.Claims.Should().Be(new OidcClaimNames());
+        generic.ClaimsFromUserInfo.Should().BeFalse("Generic OIDC keeps reading the id token only");
     }
 
     [Fact]
@@ -262,8 +264,31 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
         template.RequirePar.Should().BeFalse();
         template.RequireHttps.Should().BeFalse();
         template.OfferInSetup.Should().BeFalse();
+        template.ClaimsFromUserInfo.Should().BeFalse();
         template.HelpUrl.Should().BeNull();
         template.Description.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData("null", false)]
+    public void GetTemplates_ClaimsFromUserInfo_IsReadFromTheTemplate(string json, bool expected)
+    {
+        WriteTemplate("userinfo", TemplateJson("userinfo", extra: $"\"claimsFromUserInfo\":{json}"));
+
+        CreateCatalog(withBuiltIn: false).GetTemplate("userinfo")!.ClaimsFromUserInfo.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("\"yes\"")]
+    [InlineData("1")]
+    [InlineData("{}")]
+    public void GetTemplates_ClaimsFromUserInfoNotABoolean_IsSkipped(string json)
+    {
+        WriteTemplate("userinfo", TemplateJson("userinfo", extra: $"\"claimsFromUserInfo\":{json}"));
+
+        CreateCatalog(withBuiltIn: false).GetTemplates().Should().BeEmpty("a template that cannot be read is not offered half-understood");
     }
 
     [Fact]
@@ -292,6 +317,168 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
         claims.DisplayName.Should().Be("nickname");
         claims.Username.Should().Be("preferred_username");
         claims.Email.Should().Be("email");
+    }
+
+    #endregion
+
+    #region A template from the directory is equal to a built-in one
+
+    private static readonly System.Reflection.Assembly BuiltInAssembly = typeof(IdentityProviderTemplateCatalog).Assembly;
+
+    private static byte[]? BuiltInFile(string id, string file)
+    {
+        var resource = BuiltInAssembly.GetManifestResourceNames()
+            .FirstOrDefault(name => name.Replace('\\', '/') == $"IdentityProviderTemplates/{id}/{file}");
+        if (resource == null)
+        {
+            return null;
+        }
+        using var stream = BuiltInAssembly.GetManifestResourceStream(resource)!;
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
+    }
+
+    [Theory]
+    [InlineData("wysch")]
+    [InlineData("generic-oidc")]
+    public void GetTemplate_BuiltInFilesPutIntoTheDirectory_ReadExactlyLikeTheBuiltIn(string id)
+    {
+        var builtIn = CreateCatalog(path: Path.Combine(_root, "missing"));
+        var folder = Path.Combine(_root, id);
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "template.json"), BuiltInFile(id, "template.json")!);
+        if (BuiltInFile(id, "icon.svg") is { } icon)
+        {
+            File.WriteAllBytes(Path.Combine(folder, "icon.svg"), icon);
+        }
+
+        // Only the directory: nothing of the result can come from the embedded copy.
+        var fromDirectory = CreateCatalog(withBuiltIn: false);
+
+        fromDirectory.GetTemplate(id).Should().Be(builtIn.GetTemplate(id), "both sources are read by the same rules");
+        fromDirectory.GetIcon(id).Should().Equal(builtIn.GetIcon(id));
+    }
+
+    [Fact]
+    public void GetTemplates_DirectoryTemplateWithEveryField_KeepsEveryField()
+    {
+        WriteTemplate("full", """
+            {
+              "id": "full",
+              "name": "Full",
+              "description": "Every field set",
+              "setupDescription": "Shown in the setup wizard",
+              "order": 7,
+              "provider": { "name": "full-sso", "displayName": "Full SSO" },
+              "authority": { "input": { "hint": "The hint", "example": "https://login.example.com/oidc" } },
+              "registration": { "kind": "manual" },
+              "requirePar": true,
+              "requireHttps": true,
+              "scopes": "openid email custom",
+              "claims": { "username": "login", "displayName": "nickname", "email": "mail" },
+              "claimsFromUserInfo": true,
+              "helpUrl": "https://docs.example.com/sso",
+              "offerInSetup": true
+            }
+            """, icon: ValidSvg);
+
+        var template = CreateCatalog(withBuiltIn: false).GetTemplate("full");
+
+        template.Should().Be(new IdentityProviderTemplate
+        {
+            Id = "full",
+            Name = "Full",
+            Description = "Every field set",
+            SetupDescription = "Shown in the setup wizard",
+            Order = 7,
+            ProviderName = "full-sso",
+            ProviderDisplayName = "Full SSO",
+            AuthorityUrl = null,
+            AuthorityInput = new TemplateAuthorityInput("The hint", "https://login.example.com/oidc"),
+            RegistrationKind = RegistrationKinds.Manual,
+            RequirePar = true,
+            RequireHttps = true,
+            Scopes = "openid email custom",
+            Claims = new OidcClaimNames { Username = "login", DisplayName = "nickname", Email = "mail" },
+            ClaimsFromUserInfo = true,
+            HelpUrl = "https://docs.example.com/sso",
+            OfferInSetup = true,
+            HasIcon = true
+        });
+    }
+
+    #endregion
+
+    #region Example templates (examples/identity-provider-templates)
+
+    private static string ExamplesDirectory => Path.Combine(AppContext.BaseDirectory, "ExampleTemplates");
+
+    [Fact]
+    public void ExampleTemplates_EveryFolderIsAValidTemplate()
+    {
+        var folders = Directory.GetDirectories(ExamplesDirectory).Select(Path.GetFileName).ToList();
+
+        var templates = CreateCatalog(path: ExamplesDirectory, withBuiltIn: false).GetTemplates();
+
+        folders.Should().NotBeEmpty();
+        templates.Select(t => t.Id).Should().BeEquivalentTo(folders, "an example that the catalog skips is of no use to an operator");
+    }
+
+    [Fact]
+    public void ExampleTemplate_AmsIdentity_HasExactlyTheseFields()
+    {
+        var template = CreateCatalog(path: ExamplesDirectory, withBuiltIn: false).GetTemplate("ams-identity");
+
+        template.Should().NotBeNull();
+        template!.Name.Should().Be("ams.identity");
+        template.Description.Should().NotBeNullOrWhiteSpace();
+        template.SetupDescription.Should().Be(template.Description);
+        template.Order.Should().Be(20);
+        template.ProviderName.Should().Be("ams-identity");
+        template.ProviderDisplayName.Should().Be("ams.identity");
+        // The operator enters the address of the tenant.
+        template.HasFixedAuthority.Should().BeFalse();
+        template.AuthorityUrl.Should().BeNull();
+        template.AuthorityInput!.Hint.Should().Contain("/identity/<tenant>/oidc");
+        template.AuthorityInput.Example.Should().StartWith("https://").And.EndWith("/oidc");
+        template.RegistrationKind.Should().Be(RegistrationKinds.Manual);
+        // No PAR endpoint; many installations run on http, so https is not forced.
+        template.RequirePar.Should().BeFalse();
+        template.RequireHttps.Should().BeFalse();
+        template.Scopes.Should().Be("openid profile email");
+        template.Claims.Should().Be(new OidcClaimNames { Username = "preferred_username", DisplayName = "name", Email = "email" });
+        // Email and names are delivered at the UserInfo endpoint.
+        template.ClaimsFromUserInfo.Should().BeTrue();
+        template.HelpUrl.Should().StartWith("https://");
+        // The setup wizard offers only templates with a fixed address and pairing.
+        template.OfferInSetup.Should().BeFalse();
+        template.HasIcon.Should().BeFalse("the logo belongs to the vendor; a distribution adds icon.svg");
+    }
+
+    [Fact]
+    public void ExampleTemplate_AmsIdentity_IsNotBuiltIn()
+    {
+        var builtIn = CreateCatalog(path: Path.Combine(_root, "missing"));
+
+        builtIn.GetTemplate("ams-identity").Should().BeNull("the image offers it only when a distribution or the operator ships it");
+    }
+
+    [Fact]
+    public void ExampleTemplate_AmsIdentity_NextToTheBuiltIns_SortsBetweenWyschAndGenericOidc()
+    {
+        var templates = CreateCatalog(path: ExamplesDirectory).GetTemplates();
+
+        templates.Select(t => t.Id).Should().ContainInConsecutiveOrder("wysch", "ams-identity")
+            .And.EndWith("generic-oidc");
+    }
+
+    [Fact]
+    public void ExampleTemplate_AmsIdentity_CanBeSwitchedOffWithTheEnabledList()
+    {
+        var templates = CreateCatalog(path: ExamplesDirectory, enabled: "wysch,generic-oidc").GetTemplates();
+
+        templates.Select(t => t.Id).Should().Equal("wysch", "generic-oidc");
     }
 
     #endregion

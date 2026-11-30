@@ -38,4 +38,12 @@
     <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The example identity provider templates are tested as the files a distribution ships. -->
+    <None Include="..\..\examples\identity-provider-templates\**\*"
+          Exclude="..\..\examples\identity-provider-templates\README.md"
+          Link="ExampleTemplates\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

@@ -123,7 +123,7 @@ public class WizardSsoService
         }
 
         var discovery = await _checker.CheckAsync(
-            new OidcCheckRequest(template.AuthorityUrl!, null, null, template.Scopes, null, template.RequirePar),
+            new OidcCheckRequest(template.AuthorityUrl!, null, null, template.Scopes, null, template.RequirePar, template.ClaimsFromUserInfo),
             OidcCheckScope.Discovery, ct);
         if (discovery.Items.FirstOrDefault(i => i.Id == OidcCheckIds.Discovery)?.Status != OidcCheckStatus.Passed)
         {
@@ -335,6 +335,7 @@ public class WizardSsoService
             Registration = template.RegistrationKind,
             RequirePar = template.RequirePar,
             Claims = template.Claims,
+            ClaimsFromUserInfo = template.ClaimsFromUserInfo,
             PairedAt = client.RegisteredAt,
             PairedBy = client.ConfirmedBy,
             TrustUnverifiedEmail = false

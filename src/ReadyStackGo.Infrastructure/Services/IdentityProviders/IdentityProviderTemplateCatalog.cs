@@ -374,6 +374,7 @@ public class IdentityProviderTemplateCatalog : IIdentityProviderTemplateCatalog
                 DisplayName = string.IsNullOrWhiteSpace(m.Claims?.DisplayName) ? defaults.DisplayName : m.Claims.DisplayName,
                 Email = string.IsNullOrWhiteSpace(m.Claims?.Email) ? defaults.Email : m.Claims.Email
             },
+            ClaimsFromUserInfo = m.ClaimsFromUserInfo ?? false,
             HelpUrl = string.IsNullOrWhiteSpace(m.HelpUrl) ? null : m.HelpUrl.Trim(),
             OfferInSetup = m.OfferInSetup ?? false,
             HasIcon = hasIcon
@@ -401,6 +402,7 @@ public class IdentityProviderTemplateCatalog : IIdentityProviderTemplateCatalog
         public bool? RequireHttps { get; set; }
         public string? Scopes { get; set; }
         public ClaimsMetadata? Claims { get; set; }
+        public bool? ClaimsFromUserInfo { get; set; }
         public string? HelpUrl { get; set; }
         public bool? OfferInSetup { get; set; }
     }
