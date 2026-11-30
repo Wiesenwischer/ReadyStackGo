@@ -112,7 +112,10 @@ Geändert wird der Schritt „Register“ im Lauf „Add provider“ und die Sei
 der Knopf „Register automatically“, der Zustand „läuft“, der Erfolg („Registered as <Client-ID>“, Secret nie sichtbar),
 die Fehlermeldungen und der Wechsel zu „Enter client ID and secret instead“. Die Kachel „ams.identity“ erscheint in der
 Vorlagenauswahl jeder Installation. Richtung: die Schritte „Register“ und „Connect“ des freigegebenen Entwurfs
-`docs/specs/identity-provider-vorlagen/entwurf/`. Vor dem Plan steht ein Figma-Entwurf dieser Zustände.
+`docs/specs/identity-provider-vorlagen/entwurf/`.
+
+Verbindlich: Entwurf in `docs/specs/registrierung-mit-zugangsdaten/entwurf/` (freigegeben mit dem Merge des
+Entwurfs-PRs).
 
 ## Abnahme
 
