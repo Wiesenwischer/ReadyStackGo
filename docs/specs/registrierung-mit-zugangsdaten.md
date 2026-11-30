@@ -70,6 +70,11 @@ anlegt. Dafür fehlt dem Einrichtungslauf heute eine Art, solche Zugangsdaten ab
 
 ## Vorgaben
 
+- **Zugangsdaten eingeben statt Kopplung beim Anbieter** (Marcus, 30.11.2026). Erwogen war auch, dass der Anbieter
+  selbst eine Kopplung wie WYSCH anbietet; dann müsste niemand etwas eingeben, aber der Anbieter müsste dafür geändert
+  werden. Entschieden ist der Weg, der mit Anbietern geht, wie sie sind: Der Admin gibt einmal die Zugangsdaten eines
+  berechtigten Kontos ein. Ein Konto des Betriebssystems, mit dem der Browser beim Anbieter angemeldet ist, hilft
+  dabei nicht: ReadyStackGo registriert vom Server aus und sieht diese Anmeldung nicht.
 - **Nichts Herstellerspezifisches im Code dieses Repos** (Marcus, 21.11.2026). Eingebaut wird nur der Standard
   (RFC 7591). Was ein einzelner Anbieter darüber hinaus braucht, ist Code der Distribution hinter
   `IClientRegistrationMethod`.
