@@ -72,7 +72,7 @@ Keine.
 ## Symbole und Raster-Icons
 
 Keine Symbol-Exporte und keine Raster-Icons. Die Kachel „ams.identity“ zeigt das Schlüssel-Symbol, das jede Vorlage
-ohne eigenes Symbol bekommt (siehe Offene Fragen).
+ohne eigenes Symbol bekommt (siehe „Von Marcus entschieden“).
 
 ## Interaktion und Navigation
 
@@ -158,12 +158,23 @@ Alle als Vorschlag im Entwurf (30.11.2026), freigegeben mit dem Merge:
 - Der Ausweg von Hand behält die Überschrift mit dem Namen des Anbieters und zeigt die Felder von `manual`
   einschließlich „Scopes“.
 - „Reconnect“ hält den Registrierungsnamen fest, damit dieselbe Registrierung erneuert wird und keine zweite entsteht.
-- „Reconnect“ bietet den Ausweg von Hand ebenfalls an. Wer ihn nimmt, hat danach einen von Hand registrierten Provider
-  mit bearbeitbarer Karte „Connection“ und ohne „Reconnect“ (siehe Offene Fragen).
 - Hinweis „Reconnect needed“ auf der Seite des Providers; er verschwindet, sobald neu registriert ist.
 - Die Zeile „Registered“ nennt Datum und Registrierungsnamen, aber kein Konto: Der Kontoname wird nicht gespeichert.
 - Werte aus den Bildern (`rsgo.example.com`, `identity.example.com/identity/main/oidc`, `alex.admin`,
   `rsgo:rsgo.example.com:web`) sind Beispieldaten. Wie Vorschlagswert und Client-ID gebildet werden, legt der Plan fest.
+
+### Von Marcus entschieden
+
+Quelle für beide: Marcus im Chat, 30.11.2026.
+
+- **Symbol für ams.identity:** Die Kachel, die Zeile in der Liste und der Knopf auf der Anmeldeseite zeigen das
+  Schlüssel-Symbol, das jede Vorlage ohne eigenes Symbol bekommt. Ein eigenes Logo kommt erst, wenn die Datei vorliegt
+  und sie im öffentlichen Repo geführt werden darf; das ist kein Teil dieses Vorhabens.
+- **Ausweg von Hand bei „Reconnect“:** „Reconnect“ bietet ihn an wie der Schritt „Register“. Wer ihn nimmt, hat danach
+  einen von Hand registrierten Provider mit bearbeitbarer Karte „Connection“ und ohne „Reconnect“. So muss ein Provider
+  ohne passendes Konto nicht entfernt und neu angelegt werden, was die Verknüpfungen der Benutzer löste. Die
+  Spezifikation nennt den Ausweg nur für den Schritt „Register“; der Entwurf ergänzt sie hier, und der Plan übernimmt
+  es.
 
 ## Hinweise für die Umsetzung
 
@@ -178,10 +189,5 @@ Alle als Vorschlag im Entwurf (30.11.2026), freigegeben mit dem Merge:
 
 ## Offene Fragen
 
-- **Eigenes Symbol für ams.identity:** Die Kachel, die Zeile in der Liste und der Knopf auf der Anmeldeseite zeigen das
-  Schlüssel-Symbol und sehen damit aus wie „Generic OIDC“. WYSCH zeigt sein Logo. Soll ams.identity sein Logo bekommen?
-  Dann braucht die Umsetzung die Datei und das Recht, sie im öffentlichen Repo zu führen. Vorschlag: bis dahin beim
-  Schlüssel bleiben.
-- **Ausweg von Hand bei „Reconnect“:** Der Entwurf bietet ihn an, damit ein Provider ohne passendes Konto nicht entfernt
-  und neu angelegt werden muss (das löste die Verknüpfungen der Benutzer). Die Spezifikation nennt den Ausweg nur für
-  den Schritt „Register“. Vorschlag: so übernehmen.
+Keine. Die beiden Fragen des ersten Stands (eigenes Symbol für ams.identity, Ausweg von Hand bei „Reconnect“) sind
+entschieden, siehe „Von Marcus entschieden“.
