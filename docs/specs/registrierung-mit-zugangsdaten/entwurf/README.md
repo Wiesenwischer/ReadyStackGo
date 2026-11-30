@@ -4,7 +4,7 @@
 - **Figma-Datei:** „ReadyStackGo Design“, Key `RxVNdSKNs7PpJqkYgvb6a1` (aus `works/products/readystackgo.md`)
 - **Seite:** „App“ (`2:99`). Abschnitt „Identity Provider / Registrierung mit Zugangsdaten (Vorhaben #527)“ (`712:8854`),
   dunkle Kopien unter „… dunkel (Türkis)“ (`714:10228`)
-- **Freigabe:** freigegeben mit dem Merge des Entwurfs-PRs
+- **Freigabe:** freigegeben mit dem Merge von PR #528
 - **Baut auf:** `docs/specs/identity-provider-vorlagen/entwurf/` (Vorhaben #498, freigegeben mit PR #499). Aufbau der
   Seite, Schrittanzeige, Karte, Fußzeile und alle Komponenten kommen von dort.
 

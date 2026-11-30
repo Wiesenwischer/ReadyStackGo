@@ -114,8 +114,7 @@ die Fehlermeldungen und der Wechsel zu „Enter client ID and secret instead“.
 Vorlagenauswahl jeder Installation. Richtung: die Schritte „Register“ und „Connect“ des freigegebenen Entwurfs
 `docs/specs/identity-provider-vorlagen/entwurf/`.
 
-Verbindlich: Entwurf in `docs/specs/registrierung-mit-zugangsdaten/entwurf/` (freigegeben mit dem Merge des
-Entwurfs-PRs).
+Verbindlich: Entwurf in `docs/specs/registrierung-mit-zugangsdaten/entwurf/` (freigegeben mit dem Merge von PR #528).
 
 ## Abnahme
 
