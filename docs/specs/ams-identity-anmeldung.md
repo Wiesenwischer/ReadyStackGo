@@ -69,6 +69,9 @@ Vorlage für ams.Identity liegt.
 
 ## Vorgaben
 
+- **Überholt (Marcus, 30.11.2026):** ams.identity wird eingebaut wie WYSCH, mit eigener Registrierungsart; siehe
+  [`registrierung-mit-zugangsdaten.md`](registrierung-mit-zugangsdaten.md). Bis das umgesetzt ist, gilt der folgende
+  Punkt weiter.
 - **Ort der Vorlage** (entschieden in diesem Vorhaben): Die Vorlage ist **nicht eingebaut**. Ausgeliefert und
   angeboten wird sie von einer Distribution, die ams.identity braucht, oder vom Betreiber, über das Vorlagen-Verzeichnis
   (`/app/identity-provider-templates`). Ihre gepflegte Quelle liegt in diesem Repo als Beispiel unter
