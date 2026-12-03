@@ -166,17 +166,19 @@ löst „Register automatically“ aus, wenn der Knopf frei ist.
   ams.identity). Die Kachel „ams.identity“ trägt Titel und Text der Vorlage wie im Schritt „Template“ („Sign in with
   ams.identity. Registers itself with an account you enter once.“) und das Schlüssel-Symbol.
 - Mit „ams.identity“ führt „Continue“ zur Karte „Connect with ams.identity“ (Untertitel „Sign in with ams.identity“,
-  Schrittanzeige wie beim WYSCH-Weg). Text: „Enter an ams.identity account that may manage deployments. ReadyStackGo
-  registers itself at your tenant, then you sign in with ams.identity, and that account becomes the first
-  administrator.“
+  Schrittanzeige wie beim WYSCH-Weg). Text: „ReadyStackGo registers itself at ams.identity with the account you
+  enter, then you sign in with ams.identity, and that account becomes the first administrator.“ Der Satz nennt nur
+  den Namen der Vorlage; was das Konto dürfen muss, sagt der Hinweis am Feld „Account name“, der von der
+  Registrierungsart kommt.
 - Felder in dieser Reihenfolge: „Address of this installation“ (wie beim WYSCH-Weg, Vorschlag aus dem Browser),
   „ams.identity address“ (Wert leer, Platzhalter und Hinweis aus der Vorlage: „The OpenID Connect address of your
   tenant. It ends with /identity/<tenant>/oidc.“), dann die Felder der Registrierungsart wie im Schritt „Register“:
   „Account name“ und „Password“ nebeneinander, „Registration name“ links mit Vorschlag aus der Adresse dieser
   Installation. Ändert sich die Adresse, folgt der Vorschlag, solange der Name nicht von Hand geändert wurde.
-- Darunter der Kasten „What happens“ mit drei Zeilen: Anmeldung mit dem Konto und Registrierung als Client, Name und
-  Passwort einmal benutzt und nie gespeichert; die Redirect-URI im Klartext („You enter nothing at the provider.“);
-  danach die Anmeldung bei ams.identity, und dieses Konto wird der erste Administrator.
+- Darunter der Kasten „What happens“ mit vier Zeilen: die drei Zeilen des Schritts „Register“ (Anmeldung mit dem
+  Konto und Registrierung als Client; die Redirect-URI im Klartext, „You enter nothing at the provider.“; Client-ID
+  und Secret kommen zurück, Name und Passwort werden einmal benutzt und nie gespeichert), dazu die Zeile des Wizards
+  „Then you sign in with ams.identity, and that account becomes the first administrator.“
 - Knopf „Register and sign in with ams.identity“ (Provider Button mit Schlüssel-Symbol), gesperrt, solange ein Feld
   leer oder eine Adresse ungültig ist. Die Eingabetaste in einem Feld löst ihn aus, wenn er frei ist. Darunter „Use
   built-in sign-in instead“ wie beim WYSCH-Weg.
