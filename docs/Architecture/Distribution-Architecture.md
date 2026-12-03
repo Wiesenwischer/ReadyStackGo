@@ -118,16 +118,12 @@ nach `/app/identity-provider-templates` legen oder `IdentityProviderTemplates:Pa
 derselben Id ersetzt die eingebaute, `IdentityProviderTemplates:Enabled` schränkt ein. Siehe
 [Identity-Provider-Templates.md](Identity-Provider-Templates.md).
 
-Die Vorlage für ams.identity ist nicht eingebaut. Ihre getestete Quelle liegt in diesem Repo unter
-`examples/identity-provider-templates/ams-identity/`; eine Distribution übernimmt den Ordner unverändert in ihr
-Image und kann ein `icon.svg` danebenlegen:
-
-```dockerfile
-COPY identity-provider-templates/ams-identity/ /app/identity-provider-templates/ams-identity/
-```
-
-Was die Vorlage braucht (Claims vom UserInfo-Endpunkt, Feld `claimsFromUserInfo`), steckt im OIDC-Client von
-`ReadyStackGo.Infrastructure.Security` und damit in jeder Distribution, die diese Projekte referenziert.
+Die Vorlage für ams.identity ist eingebaut (`BuiltIn/ams-identity/`), mit der Registrierungsart `ams-identity`
+(Registrierung mit Zugangsdaten). Eine Distribution braucht kein `COPY`; will sie ein Symbol zeigen, legt sie eine
+Vorlage mit derselben Id und einem `icon.svg` ins Verzeichnis. Was die Vorlage braucht (Claims vom
+UserInfo-Endpunkt, Registrierungsart, Verwaltungsschnittstelle), steckt in `ReadyStackGo.Infrastructure.Security`
+und damit in jeder Distribution, die diese Projekte referenziert. Eine Distribution mit eigener Oberfläche baut den
+Schritt mit den Typen aus `@rsgo/core` (`RegistrationFormDto`, `wizardSsoApi.start` mit `inputs`).
 
 Den Notzugang `rsgo admin set-password <username>` bekommt eine Distribution mit eigenem `Program.cs`, wenn sie am
 Anfang von `Main` den Aufruf übernimmt:

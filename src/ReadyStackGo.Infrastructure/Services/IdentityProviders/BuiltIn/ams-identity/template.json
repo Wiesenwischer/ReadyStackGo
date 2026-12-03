@@ -1,7 +1,8 @@
 {
   "id": "ams-identity",
   "name": "ams.identity",
-  "description": "Sign in with ams.identity. You enter the address of your tenant, client ID and secret.",
+  "description": "Sign in with ams.identity. Registers itself with an account you enter once.",
+  "setupDescription": "Sign in with ams.identity. Registers itself with an account you enter once.",
   "order": 20,
   "provider": { "name": "ams-identity", "displayName": "ams.identity" },
   "authority": {
@@ -10,12 +11,12 @@
       "example": "https://identity.example.com/identity/main/oidc"
     }
   },
-  "registration": { "kind": "manual" },
+  "registration": { "kind": "ams-identity" },
   "requirePar": false,
   "requireHttps": false,
   "scopes": "openid profile email",
   "claims": { "username": "preferred_username", "displayName": "name", "email": "email" },
   "claimsFromUserInfo": true,
   "helpUrl": "https://readystackgo.pages.dev/en/docs/configuration/sign-in-with-ams-identity/",
-  "offerInSetup": false
+  "offerInSetup": true
 }

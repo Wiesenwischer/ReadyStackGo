@@ -10,17 +10,16 @@ using ReadyStackGo.Domain.IdentityAccess.Users;
 namespace ReadyStackGo.IntegrationTests.Sso;
 
 /// <summary>
-/// The example template "ams.identity" (examples/identity-provider-templates/ams-identity), put
-/// into the templates directory like a distribution does, through the real endpoints: catalog,
-/// setup flow (address, registration, checks, test sign-in, save) and sign-in from the login
-/// page. The provider is the UserInfo issuer of the test identity provider: no PAR, an id token
+/// The built-in template "ams.identity" through the real endpoints: catalog, setup flow with
+/// client ID and secret entered by hand (address, registration, checks, test sign-in, save) and
+/// sign-in from the login page. The provider is the UserInfo issuer of the test identity provider: no PAR, an id token
 /// with the subject only (ES256), claims at the UserInfo endpoint.
 /// </summary>
 public class AmsIdentityTemplateIntegrationTests : IAsyncLifetime
 {
     private const string BaseUrl = TestIdentityProviderHost.RsgoBaseUrl;
     private const string Authority = TestIdentityProviderHost.UserInfoIssuer;
-    private const string TemplateId = ExampleTemplates.AmsIdentity;
+    private const string TemplateId = "ams-identity";
     private const string ProviderName = "ams-identity";
     private const string Challenge = $"{BaseUrl}/api/auth/oidc/{ProviderName}/challenge";
 
@@ -37,8 +36,8 @@ public class AmsIdentityTemplateIntegrationTests : IAsyncLifetime
 
     private static void WriteTemplates(string directory)
     {
-        ExampleTemplates.CopyTo(directory, TemplateId);
-        // The same provider with every field set to another value than the example uses.
+        // The built-in template "ams.identity" is there without a directory; next to it the same
+        // provider with every field set to another value than the built-in uses.
         SsoTestContext.WriteTemplate(directory, "corp-login", """
             {
               "id": "corp-login",
@@ -58,7 +57,7 @@ public class AmsIdentityTemplateIntegrationTests : IAsyncLifetime
     // ------------------------------------------------------------------ catalog
 
     [Fact]
-    public async Task Catalog_OffersTheTemplateFromTheDirectory_WithTheAddressHint()
+    public async Task Catalog_OffersTheBuiltInTemplate_WithTheAddressHint_AndTheRegistrationWithCredentials()
     {
         var templates = (await Expect(Browser.GetAsync("/api/settings/oidc/templates"))).EnumerateArray().ToList();
 
@@ -68,20 +67,21 @@ public class AmsIdentityTemplateIntegrationTests : IAsyncLifetime
         template.GetProperty("hasFixedAuthority").GetBoolean().Should().BeFalse();
         template.GetProperty("authorityHint").GetString().Should().Contain("/identity/<tenant>/oidc");
         template.GetProperty("authorityExample").GetString().Should().EndWith("/oidc");
-        template.GetProperty("interaction").GetString().Should().Be("manualEntry");
+        template.GetProperty("interaction").GetString().Should().Be("credentials");
+        template.GetProperty("registrationForm").GetProperty("inputs").GetArrayLength().Should().Be(3);
         template.GetProperty("requireHttps").GetBoolean().Should().BeFalse();
-        template.GetProperty("iconUrl").ValueKind.Should().Be(JsonValueKind.Null, "the example ships without a logo");
+        template.GetProperty("iconUrl").ValueKind.Should().Be(JsonValueKind.Null, "the template ships without a logo; the tile shows the key");
         template.GetProperty("helpUrl").GetString().Should().StartWith("https://");
     }
 
     [Fact]
-    public async Task SetupWizard_DoesNotOfferTheTemplate()
+    public async Task SetupWizard_OffersTheTemplate()
     {
         using var anonymous = _ctx.NewBrowser();
 
         var offered = (await Expect(anonymous.GetAsync("/api/wizard/sso/templates"))).EnumerateArray();
 
-        offered.Select(t => t.GetProperty("id").GetString()).Should().NotContain(TemplateId);
+        offered.Select(t => t.GetProperty("id").GetString()).Should().Contain(TemplateId);
     }
 
     // ------------------------------------------------------------------ setup flow
@@ -250,7 +250,11 @@ public class AmsIdentityTemplateIntegrationTests : IAsyncLifetime
         provider.Template.Should().Be(TemplateId);
         provider.DisplayName.Should().Be("ams.identity");
         provider.Authority.Should().Be(Authority);
+        // Client ID and secret entered by hand ("Enter client ID and secret instead"): a manually
+        // registered provider of the template, without the fields of an automatic registration.
         provider.Registration.Should().Be(RegistrationKinds.Manual);
+        provider.RegisteredAs.Should().BeNull();
+        provider.PairedAt.Should().BeNull();
         provider.Scopes.Should().Be("openid profile email");
         provider.Claims.Should().Be(new OidcClaimNames());
         provider.ClaimsFromUserInfo.Should().BeTrue();

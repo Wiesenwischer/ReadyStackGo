@@ -59,6 +59,15 @@ public class WizardSsoStartRequest
 {
     public string TemplateId { get; set; } = string.Empty;
     public string? BaseUrl { get; set; }
+
+    /// <summary>The provider address, for a template without a fixed one.</summary>
+    public string? Authority { get; set; }
+
+    /// <summary>
+    /// Values of a template with entered credentials (input id → value). Used for this call only,
+    /// never stored or logged.
+    /// </summary>
+    public Dictionary<string, string>? Inputs { get; set; }
 }
 
 public class WizardSsoStartResponse
@@ -68,6 +77,48 @@ public class WizardSsoStartResponse
 
     /// <summary>Retry continues with the sign-in: the browser navigates to /api/wizard/sso/sign-in.</summary>
     public bool SignIn { get; set; }
+}
+
+public class WizardSsoRegistrationFormRequest
+{
+    [QueryParam]
+    public string? TemplateId { get; set; }
+
+    [QueryParam]
+    public string? BaseUrl { get; set; }
+}
+
+/// <summary>
+/// GET /api/wizard/sso/registration-form?templateId=&amp;baseUrl= — inputs and texts of an offered
+/// template with entered credentials, with the suggestion for this address. Anonymous.
+/// </summary>
+public class WizardSsoRegistrationFormEndpoint : Endpoint<WizardSsoRegistrationFormRequest, RegistrationFormDto>
+{
+    private readonly WizardSsoService _wizard;
+
+    public WizardSsoRegistrationFormEndpoint(WizardSsoService wizard)
+    {
+        _wizard = wizard;
+    }
+
+    public override void Configure()
+    {
+        Get("/api/wizard/sso/registration-form");
+        AllowAnonymous();
+        Description(b => b.WithTags("Wizard"));
+    }
+
+    public override async Task HandleAsync(WizardSsoRegistrationFormRequest req, CancellationToken ct)
+    {
+        var form = RegistrationFormDto.From(_wizard.RegistrationFormFor(req.TemplateId, req.BaseUrl));
+        if (form == null)
+        {
+            await SsoResponses.SendErrorAsync(HttpContext, "template_unknown",
+                "This sign-in method has no registration form.", StatusCodes.Status404NotFound, ct);
+            return;
+        }
+        await HttpContext.Response.SendAsync(form, StatusCodes.Status200OK, cancellation: ct);
+    }
 }
 
 /// <summary>GET /api/wizard/sso/templates — sign-in methods offered in the first wizard step. Anonymous.</summary>
@@ -98,7 +149,9 @@ public class WizardSsoTemplatesEndpoint : EndpointWithoutRequest<List<IdentityPr
 
 /// <summary>
 /// POST /api/wizard/sso/start — starts a wizard run with a provider template (inside the setup
-/// window, no system administrator yet) and returns the pairing form to post. Anonymous.
+/// window, no system administrator yet) and returns the pairing form to post; for a template
+/// with entered credentials it registers from the server and answers <c>signIn: true</c>.
+/// Anonymous.
 /// </summary>
 public class WizardSsoStartEndpoint : Endpoint<WizardSsoStartRequest>
 {
@@ -123,11 +176,12 @@ public class WizardSsoStartEndpoint : Endpoint<WizardSsoStartRequest>
     {
         try
         {
-            var (run, start) = await _wizard.StartAsync(HttpContext, req.TemplateId, req.BaseUrl, ct);
+            var (run, start) = await _wizard.StartAsync(HttpContext, req.TemplateId, req.BaseUrl, ct, req.Authority, req.Inputs);
             await HttpContext.Response.SendAsync(new WizardSsoStartResponse
             {
                 Run = WizardSsoRunDto.From(run, _templates),
-                Start = RegistrationStartDto.From(start)
+                Start = start == null ? null : RegistrationStartDto.From(start),
+                SignIn = start == null && run.State == WizardSsoRunState.Registered
             }, StatusCodes.Status200OK, cancellation: ct);
         }
         catch (SsoSetupException ex)

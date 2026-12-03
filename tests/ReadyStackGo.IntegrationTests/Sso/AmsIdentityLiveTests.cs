@@ -29,7 +29,7 @@ public class AmsIdentityLiveTests
     public const string ClientIdVariable = "RSGO_LIVE_AMS_IDENTITY_CLIENT_ID";
     public const string BaseUrlVariable = "RSGO_LIVE_AMS_IDENTITY_BASE_URL";
 
-    private const string TemplateId = ExampleTemplates.AmsIdentity;
+    private const string TemplateId = "ams-identity";
     private const string ProviderName = "ams-identity";
 
     private static string? Variable(string name) =>
@@ -138,7 +138,7 @@ public class AmsIdentityLiveTests
     private static async Task<SsoTestContext> StartAsync()
     {
         var ctx = await SsoTestContext.StartAsync(
-            writeTemplates: directory => ExampleTemplates.CopyTo(directory, TemplateId),
+            writeTemplates: _ => { },
             realNetwork: true);
         ctx.Browser.Token = await ctx.CreatePasswordAdminAsync();
         return ctx;

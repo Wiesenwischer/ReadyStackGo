@@ -4,8 +4,9 @@ ReadyStackGo meldet Benutzer über OpenID-Connect-Anbieter an. Jeder Provider en
 die den Anbieter beschreibt; der Einrichtungslauf unter Settings › Single Sign-On und der erste Schritt des
 Setup-Wizards lesen alles Anbieterspezifische aus ihr. Spezifikation: `docs/specs/identity-provider-vorlagen.md`,
 Plan: `docs/plans/identity-provider-vorlagen.md`; Claims aus UserInfo und die Vorlage für ams.identity:
-`docs/specs/ams-identity-anmeldung.md`, Plan `docs/plans/ams-identity-anmeldung.md`. Benutzer-Doku: Website, „Single
-Sign-On“, „Sign In with ams.identity“ und „Identity Provider Templates“.
+`docs/specs/ams-identity-anmeldung.md`, Plan `docs/plans/ams-identity-anmeldung.md`; Registrierung mit Zugangsdaten
+und ams.identity im Wizard: `docs/specs/registrierung-mit-zugangsdaten.md` (Vorhaben #527). Benutzer-Doku: Website,
+„Single Sign-On“, „Sign In with ams.identity“ und „Identity Provider Templates“.
 
 **Grundsatz:** Im Code steht nichts über einen bestimmten Anbieter. Was einen Anbieter vom allgemeinen Weg
 unterscheidet, ist ein Feld der Vorlage (Daten) oder eine Registrierungsart hinter `IClientRegistrationMethod`.
@@ -14,7 +15,7 @@ unterscheidet, ist ein Feld der Vorlage (Daten) oder eine Registrierungsart hint
 
 - `IIdentityProviderTemplateCatalog` (Application), `IdentityProviderTemplateCatalog` (Infrastructure,
   `Services/IdentityProviders/`), Muster wie `ThemeCatalog`.
-- **Eingebaut** sind `wysch` und `generic-oidc` als Embedded Resources unter `Services/IdentityProviders/BuiltIn/`
+- **Eingebaut** sind `wysch`, `ams-identity` und `generic-oidc` als Embedded Resources unter `Services/IdentityProviders/BuiltIn/`
   (LogicalName `IdentityProviderTemplates/<id>/<datei>`), damit Distributionen mit eigenem Host und Frontend sie ohne
   Zutun bekommen.
 - **Verzeichnis** `IdentityProviderTemplates:Path` (Standard `/app/identity-provider-templates`, darf fehlen); eine
@@ -28,11 +29,10 @@ unterscheidet, ist ein Feld der Vorlage (Daten) oder eine Registrierungsart hint
 - Beim Anlegen kopiert ReadyStackGo Vorlage, Registrierungsart, `requirePar`, Claim-Namen und
   `claimsFromUserInfo` in den Provider (`rsgo.oidc.json`). Zur Laufzeit gilt diese Kopie; der Katalog liefert nur
   Name und Symbol.
-- **Beispielvorlagen** liegen unter `examples/identity-provider-templates/` (heute `ams-identity`). Sie sind nicht
-  eingebettet: Eine Distribution oder der Betreiber legt den Ordner ins Verzeichnis. Die Tests laden die Dateien
-  von dort (verlinkt in die Testprojekte als `ExampleTemplates/`), der Browsertest bindet den Ordner in den
-  Container ein. Eine Vorlage aus dem Verzeichnis wird nach denselben Regeln gelesen wie eine eingebaute
-  (`TryCreatePackage`); `IdentityProviderTemplateCatalogTests` belegt das Feld für Feld.
+- Eine Vorlage ohne registrierte Art wird übersprungen. Eine Vorlage aus dem Verzeichnis wird nach denselben Regeln
+  gelesen wie eine eingebaute (`TryCreatePackage`); `IdentityProviderTemplateCatalogTests` belegt das Feld für Feld.
+  Die frühere Beispielvorlage `examples/identity-provider-templates/ams-identity` (Art `manual`) ist entfallen; wer
+  sie eingebunden hat, ersetzt damit die eingebaute Vorlage, bis er die Einbindung entfernt.
 
 ## Claims aus UserInfo
 
@@ -56,8 +56,10 @@ ID-Token liefern, und zu solchen, die sie nur über UserInfo herausgeben.
 
 ## Registrierungsarten
 
-`IClientRegistrationMethod` (Application) mit `Kind`, `Interaction` (`ManualEntry` oder `Connect`), `StartAsync`
-und `CompleteAsync`. Eingebaut (Security-Projekt, `IdentityProviders/RegistrationMethods.cs`):
+`IClientRegistrationMethod` (Application) mit `Kind`, `Interaction` (`ManualEntry`, `Connect` oder `Credentials`),
+`ObtainsCredentials` (ReadyStackGo holt Client-ID und Secret selbst: „Reconnect“ gilt), `DescribeForm(baseUrl)`
+(Eingaben und Texte einer Art mit Zugangsdaten), `StartAsync` und `CompleteAsync`. Eingebaut (Security-Projekt,
+`IdentityProviders/`):
 
 - `manual`: Redirect-URI kopieren, Client-ID und Secret eintragen.
 - `pairing`: Kopplung nach dem Protokoll von WYSCH ID (verbindlich: `Wiesenwischer/WYSCH`, `docs/CLIENT-PAIRING.md`;
@@ -66,7 +68,27 @@ und `CompleteAsync`. Eingebaut (Security-Projekt, `IdentityProviders/Registratio
   `GET /api/sso/registration/callback`; Einlösen `code` + `state` an `wysch_pairing_token_endpoint` →
   `client_id`, `client_secret`, `issuer`. Beide Endpunkte kommen aus der Discovery.
 
+- `ams-identity` (`AmsIdentityRegistrationMethod`, Aufrufe in `AmsIdentityManagementClient`): Interaktion
+  `Credentials`. Eingaben Kontoname, Passwort (geheim) und Registrierungsname (Vorschlag aus dem Host der
+  Basis-Adresse, `^[a-z0-9._-]{1,60}$`). Ablauf gegen die Verwaltungsschnittstelle v5 unter `{tenant}` (Adresse ohne
+  `/oidc`): Passwort-Grant für den öffentlichen Client `ams.identity:cli` am Token-Endpunkt der Discovery (gleiche
+  Herkunft wie die Adresse), `GET {tenant}/api/v5/deployments/rsgo%3A<name>`, `PUT …/register` mit JSON-Rumpf (Dienst
+  `web`, `Server`, `Code`, Redirect-URI, Scopes `openid`, `profile`, `email`; `forceNewSecrets=true` beim Erneuern),
+  dann `GET {tenant}/api/v5/clients/rsgo%3A<name>%3Aweb/client-secret`. Ein vorhandenes Deployment gilt nur als eigenes,
+  wenn sein Dienst `web` genau diese Redirect-URI trägt oder es in derselben Sitzung registriert wurde; sonst
+  `registration_name_taken` ohne `PUT`. Alle Aufrufe über den benannten Client `OidcRegistration` ohne automatische
+  Weiterleitung. Eingaben (`RegistrationInputValues`) leben nur für den Aufruf; Fehler tragen Kennung, Titel und
+  Feldtexte (`ClientRegistrationException`, API `SsoErrorDto.title`/`inputErrors`, nie 401/403).
+
 Weitere Arten (andere Kopplung, RFC 7591) kommen per DI dazu, ohne Einrichtungslauf und Vorlagen zu ändern.
+
+**Wizard:** Der erste Schritt bietet Vorlagen mit `offerInSetup` an, deren Art `Connect` mit fester Adresse oder
+`Credentials` hat. Bei `Credentials` startet `POST /api/wizard/sso/start` mit `authority` und `inputs`: Discovery der
+eingegebenen Adresse, Registrierung vom Server, Provider ausgeschaltet speichern, Lauf `Registered`, Antwort
+`signIn: true`; danach Anmeldung wie beim Koppeln. Eine gescheiterte Registrierung hinterlässt keinen Lauf.
+`GET /api/wizard/sso/registration-form` liefert die Eingaben mit dem Vorschlag für eine Adresse. „Try again“ meldet
+bei `Credentials` nur neu an. Unter Settings registriert der Schritt „Register“ mit `inputs` (oder speichert bei
+Client-ID und Secret einen von Hand registrierten Provider, `registration: manual`).
 
 ## Ablauf und Zustand
 

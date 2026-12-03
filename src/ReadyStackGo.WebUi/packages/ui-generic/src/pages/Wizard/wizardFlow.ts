@@ -7,6 +7,7 @@ export type WizardView =
   | "method"
   | "admin"
   | "ssoAddress"
+  | "ssoCredentials"
   | "ssoWaiting"
   | "ssoSignedIn"
   | "ssoError"
@@ -43,7 +44,7 @@ export function canContinueFromMethod(selection: string | null): boolean {
 
 /** The countdown of the setup window is hidden once the run waits or an administrator exists. */
 export function showCountdown(view: WizardView): boolean {
-  return view === "method" || view === "admin" || view === "ssoAddress" || view === "ssoError";
+  return view === "method" || view === "admin" || view === "ssoAddress" || view === "ssoCredentials" || view === "ssoError";
 }
 
 /**

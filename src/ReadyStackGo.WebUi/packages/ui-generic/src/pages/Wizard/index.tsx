@@ -5,6 +5,8 @@ import AdminStep from './AdminStep';
 import SmtpStep from './SmtpStep';
 import SignInMethodStep from './SignInMethodStep';
 import { SsoAddressStep, SsoErrorCard, SsoSignedInCard, SsoWaitingCard } from './SsoAdminStep';
+import { SsoCredentialsStep } from './SsoCredentialsStep';
+import type { CredentialsError } from './credentialsForm';
 import {
   BUILT_IN,
   currentStepIndex,
@@ -35,6 +37,7 @@ const SUBTITLE: Record<WizardView, (name: string) => string> = {
   method: () => 'Choose how the first administrator signs in',
   admin: () => 'Create your admin account to get started',
   ssoAddress: (name) => `Sign in with ${name}`,
+  ssoCredentials: (name) => `Sign in with ${name}`,
   ssoWaiting: (name) => `Sign in with ${name}`,
   ssoSignedIn: (name) => `Sign in with ${name}`,
   ssoError: (name) => `Sign in with ${name}`,
@@ -169,7 +172,41 @@ export default function Wizard() {
   const chooseMethod = (choice: string) => {
     setSelection(choice);
     setStartError(null);
-    setView(choice === BUILT_IN ? 'admin' : 'ssoAddress');
+    const chosen = templates.find((t) => t.id === choice);
+    setView(choice === BUILT_IN ? 'admin' : chosen?.interaction === 'credentials' ? 'ssoCredentials' : 'ssoAddress');
+  };
+
+  /** Registers with entered credentials; on success the browser goes on to the sign-in. */
+  const registerWithCredentials = async (
+    baseUrl: string,
+    authority: string | undefined,
+    inputs: Record<string, string>,
+  ): Promise<CredentialsError | null> => {
+    if (!template) return { message: 'This sign-in method is not offered.' };
+    try {
+      const result = await wizardSsoApi.start(template.id, baseUrl, { authority, inputs });
+      setRun(result.run);
+      if (result.signIn) {
+        window.location.href = wizardSsoSignInUrl;
+        return null;
+      }
+      setView(viewForRun(result.run));
+      return null;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'completed_elsewhere') {
+        setFailure({ reason: 'completed_elsewhere' });
+        setView('ssoError');
+        return null;
+      }
+      if (err instanceof ApiError && err.status === 403) {
+        handleTimeout();
+        return null;
+      }
+      if (err instanceof ApiError) {
+        return { code: err.code, title: err.title, message: err.message, inputErrors: err.inputErrors };
+      }
+      return { message: err instanceof Error ? err.message : 'The registration could not be started.' };
+    }
   };
 
   const connect = async (baseUrl: string) => {
@@ -221,7 +258,7 @@ export default function Wizard() {
         case 'retry': {
           if (!run) {
             setFailure(null);
-            setView('ssoAddress');
+            setView(template?.interaction === 'credentials' ? 'ssoCredentials' : 'ssoAddress');
             return;
           }
           const result = await wizardSsoApi.retry();
@@ -242,7 +279,7 @@ export default function Wizard() {
           setRun(null);
           setFailure(null);
           await reloadState();
-          setView('ssoAddress');
+          setView(template?.interaction === 'credentials' ? 'ssoCredentials' : 'ssoAddress');
           return;
         case 'signIn':
           navigate('/login', { replace: true });
@@ -342,6 +379,15 @@ export default function Wizard() {
           busy={busy}
           error={startError}
           onConnect={connect}
+          onBack={() => setView('method')}
+          onBuiltIn={switchToBuiltIn}
+        />
+      )}
+      {view === 'ssoCredentials' && template && (
+        <SsoCredentialsStep
+          template={template}
+          initialBaseUrl={run?.baseUrl ?? suggestBaseUrl(window.location.origin)}
+          onRegister={registerWithCredentials}
           onBack={() => setView('method')}
           onBuiltIn={switchToBuiltIn}
         />

@@ -46,6 +46,12 @@ public class WizardSsoRunStore
 public class WizardSsoService
 {
     public const string HttpsRequired = "https_required";
+
+    /// <summary>Field id of the provider address in error responses.</summary>
+    public const string AuthorityField = "authority";
+
+    /// <summary>Field id of the address of this installation in error responses.</summary>
+    public const string BaseUrlField = "baseUrl";
     public const string RunCookieLifetimeKey = "Wizard:SsoRunSeconds";
 
     private readonly WizardSsoRunStore _runs;
@@ -92,19 +98,44 @@ public class WizardSsoService
         _logger = logger;
     }
 
+    /// <summary>
+    /// Templates the first wizard step offers: marked for the setup, with a pairing at a fixed
+    /// address or with a registration from entered credentials (the address is entered then).
+    /// </summary>
     public IReadOnlyList<IdentityProviderTemplate> OfferedTemplates() =>
         _templates.GetTemplates()
-            .Where(t => t.OfferInSetup && t.HasFixedAuthority && _registrationMethods.Any(m =>
-                m.Kind == t.RegistrationKind && m.Interaction == RegistrationInteraction.Connect))
+            .Where(t => t.OfferInSetup && MethodOf(t)?.Interaction switch
+            {
+                RegistrationInteraction.Connect => t.HasFixedAuthority,
+                RegistrationInteraction.Credentials => true,
+                _ => false
+            })
             .ToList();
+
+    /// <summary>The inputs of an offered template with entered credentials, with the suggestion for <paramref name="baseUrl"/>.</summary>
+    public RegistrationForm? RegistrationFormFor(string? templateId, string? baseUrl)
+    {
+        var template = OfferedTemplates().FirstOrDefault(t => t.Id == templateId);
+        return template == null ? null : MethodOf(template)?.DescribeForm(BaseUrlRules.Normalize(baseUrl));
+    }
+
+    private IClientRegistrationMethod? MethodOf(IdentityProviderTemplate template) =>
+        _registrationMethods.FirstOrDefault(m => m.Kind == template.RegistrationKind);
 
     public TimeSpan RunDuration =>
         _configuration.GetValue<int?>(RunCookieLifetimeKey) is { } seconds && seconds > 0
             ? TimeSpan.FromSeconds(seconds)
             : WizardSsoRun.DefaultDuration;
 
-    /// <summary>Starts a run and the pairing. Throws <see cref="SsoSetupException"/> with a code the wizard explains.</summary>
-    public async Task<(WizardSsoRun Run, RegistrationStart Start)> StartAsync(HttpContext http, string templateId, string? baseUrl, CancellationToken ct)
+    /// <summary>
+    /// Starts a run: the pairing (returns the start for the browser), or, for a template with
+    /// entered credentials, the registration from the server (returns no start; the run is
+    /// registered and the browser signs in next). Throws <see cref="SsoSetupException"/> with a
+    /// code the wizard explains.
+    /// </summary>
+    public async Task<(WizardSsoRun Run, RegistrationStart? Start)> StartAsync(
+        HttpContext http, string templateId, string? baseUrl, CancellationToken ct,
+        string? authority = null, IReadOnlyDictionary<string, string>? inputs = null)
     {
         if (_adminRegistration.SystemAdminExists())
         {
@@ -120,6 +151,12 @@ public class WizardSsoService
         {
             throw new SsoSetupException(HttpsRequired,
                 $"{template.Name} only connects installations that use HTTPS. http:// is allowed for localhost only.");
+        }
+
+        var method = MethodOf(template)!;
+        if (method.Interaction == RegistrationInteraction.Credentials)
+        {
+            return await StartWithCredentialsAsync(http, template, method, normalized, authority, inputs, ct);
         }
 
         var discovery = await _checker.CheckAsync(
@@ -141,6 +178,110 @@ public class WizardSsoService
         var start = await StartPairingAsync(run, template, ct);
         return (run, start);
     }
+
+    /// <summary>
+    /// The wizard path of a template with entered credentials: check the inputs, check the
+    /// discovery of the entered address (before any credentials leave this installation),
+    /// register from the server, save the provider disabled and mark the run registered. A failed
+    /// registration leaves no run behind, so the form stays usable.
+    /// </summary>
+    private async Task<(WizardSsoRun Run, RegistrationStart? Start)> StartWithCredentialsAsync(
+        HttpContext http, IdentityProviderTemplate template, IClientRegistrationMethod method, string baseUrl,
+        string? enteredAuthority, IReadOnlyDictionary<string, string>? entered, CancellationToken ct)
+    {
+        var authority = template.AuthorityUrl ?? NormalizeAuthority(enteredAuthority)
+            ?? throw new SsoSetupException("authority_invalid",
+                $"Enter the address of {template.Name} as an absolute http or https address.",
+                title: $"The address of {template.Name} is not valid",
+                inputErrors: Field(AuthorityField, "Enter an absolute http or https address."));
+
+        var values = new RegistrationInputValues(entered ?? new Dictionary<string, string>());
+        try
+        {
+            values.Validate(method.DescribeForm(baseUrl)!);
+        }
+        catch (ClientRegistrationException ex)
+        {
+            throw SsoSetupException.FromRegistration(ex);
+        }
+
+        var discovery = await _checker.CheckAsync(
+            new OidcCheckRequest(authority, null, null, template.Scopes, null, template.RequirePar, template.ClaimsFromUserInfo),
+            OidcCheckScope.Discovery, ct);
+        if (discovery.Items.FirstOrDefault(i => i.Id == OidcCheckIds.Discovery)?.Status != OidcCheckStatus.Passed)
+        {
+            var detail = discovery.Items.FirstOrDefault(i => i.Status == OidcCheckStatus.Failed)?.Detail;
+            throw new SsoSetupException(WizardSsoFailure.Unreachable,
+                $"ReadyStackGo found no OpenID Connect discovery at {authority}{(detail != null ? $" ({detail.TrimEnd('.')})" : "")}. Check the address and the network, then try again.",
+                StatusCodes.Status502BadGateway, detail,
+                title: $"{template.Name} is not reachable",
+                inputErrors: Field(AuthorityField, "No OpenID Connect discovery at this address. Check the address of your tenant."));
+        }
+
+        var providers = await _settings.GetAllAsync(ct);
+        var providerName = ProviderNameFor(template, providers);
+        var context = new RegistrationContext(
+            authority,
+            providerName,
+            SsoSetupService.InstallationName(baseUrl),
+            baseUrl,
+            BaseUrlRules.ProviderRedirectUri(baseUrl, providerName),
+            baseUrl.TrimEnd('/') + SsoSetupService.RegistrationCallbackPath,
+            SsoTokens.NewToken(),
+            values);
+
+        RegisteredClient client;
+        try
+        {
+            var start = await method.StartAsync(context, ct);
+            client = start.Client
+                ?? throw new ClientRegistrationException(ClientRegistrationErrors.RegistrationFailed,
+                    "The registration returned no credentials.", $"{template.Name} did not register this installation");
+        }
+        catch (ClientRegistrationException ex)
+        {
+            _logger.LogWarning("Wizard registration with template {Template} failed: {Code}", template.Id, ex.Code);
+            throw SsoSetupException.FromRegistration(ex);
+        }
+
+        // The registration took a moment: the setup may have been completed in the meantime.
+        if (_adminRegistration.SystemAdminExists())
+        {
+            throw new SsoSetupException(WizardSsoFailure.CompletedElsewhere, "Setup was completed elsewhere.", StatusCodes.Status409Conflict);
+        }
+
+        var duration = RunDuration;
+        var secret = SsoFlowCookie.Ensure(http, duration + TimeSpan.FromMinutes(5));
+        var run = new WizardSsoRun(SsoTokens.NewToken(), template.Id, secret, baseUrl, SystemClock.UtcNow, duration,
+            template.HasFixedAuthority ? null : authority);
+        _runs.Put(run);
+
+        if (!await SaveProviderAsync(run, template, providerName, client, ct))
+        {
+            throw new SsoSetupException(WizardSsoFailure.RegistrationFailed,
+                $"The provider \"{providerName}\" was set up elsewhere in the meantime.", StatusCodes.Status409Conflict);
+        }
+
+        lock (run)
+        {
+            if (run.State == WizardSsoRunState.Started)
+            {
+                run.MarkRegistered(providerName, SystemClock.UtcNow);
+            }
+        }
+        _logger.LogInformation("Wizard registered provider {Provider} from template {Template}", providerName, template.Id);
+        return (run, null);
+    }
+
+    private static string? NormalizeAuthority(string? authority) =>
+        !string.IsNullOrWhiteSpace(authority) &&
+        Uri.TryCreate(authority.Trim(), UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+        string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment)
+            ? authority.Trim().TrimEnd('/')
+            : null;
+
+    private static Dictionary<string, string> Field(string id, string text) => new(StringComparer.Ordinal) { [id] = text };
 
     /// <summary>
     /// The wizard page to return to: the address the run was started with, or a relative URL when
@@ -315,39 +456,10 @@ public class WizardSsoService
         {
             return;
         }
-        var existing = await _settings.GetByNameAsync(name, ct);
-        if (existing != null && (existing.Enabled || existing.Template != template.Id))
+        if (!await SaveProviderAsync(run, template, name, client, ct))
         {
             FailRun(run, WizardSsoFailure.RegistrationFailed, $"The provider \"{name}\" was set up elsewhere in the meantime.");
             return;
-        }
-
-        var provider = new OidcProviderSettings
-        {
-            Name = name,
-            DisplayName = template.ProviderDisplayName ?? template.Name,
-            Authority = template.AuthorityUrl!,
-            ClientId = client.ClientId,
-            ClientSecret = client.ClientSecret,
-            Scopes = template.Scopes,
-            Enabled = false,
-            Template = template.Id,
-            Registration = template.RegistrationKind,
-            RequirePar = template.RequirePar,
-            Claims = template.Claims,
-            ClaimsFromUserInfo = template.ClaimsFromUserInfo,
-            PairedAt = client.RegisteredAt,
-            PairedBy = client.ConfirmedBy,
-            TrustUnverifiedEmail = false
-        };
-
-        if (existing != null)
-        {
-            await _settings.UpdateAsync(provider, ct);
-        }
-        else
-        {
-            await _settings.AddAsync(provider, ct);
         }
 
         lock (run)
@@ -364,6 +476,49 @@ public class WizardSsoService
                 run.Fail(WizardSsoFailure.Expired);
             }
         }
+    }
+
+    /// <summary>
+    /// Saves the registered provider disabled (enabled once the administrator signed in). False if
+    /// a provider under this name was set up elsewhere in the meantime (enabled, or another template).
+    /// </summary>
+    private async Task<bool> SaveProviderAsync(WizardSsoRun run, IdentityProviderTemplate template, string name, RegisteredClient client, CancellationToken ct)
+    {
+        var existing = await _settings.GetByNameAsync(name, ct);
+        if (existing != null && (existing.Enabled || existing.Template != template.Id))
+        {
+            return false;
+        }
+
+        var provider = new OidcProviderSettings
+        {
+            Name = name,
+            DisplayName = template.ProviderDisplayName ?? template.Name,
+            Authority = run.Authority ?? template.AuthorityUrl!,
+            ClientId = client.ClientId,
+            ClientSecret = client.ClientSecret,
+            Scopes = template.Scopes,
+            Enabled = false,
+            Template = template.Id,
+            Registration = template.RegistrationKind,
+            RequirePar = template.RequirePar,
+            Claims = template.Claims,
+            ClaimsFromUserInfo = template.ClaimsFromUserInfo,
+            PairedAt = client.RegisteredAt,
+            PairedBy = client.ConfirmedBy,
+            RegisteredAs = client.RegistrationName,
+            TrustUnverifiedEmail = false
+        };
+
+        if (existing != null)
+        {
+            await _settings.UpdateAsync(provider, ct);
+        }
+        else
+        {
+            await _settings.AddAsync(provider, ct);
+        }
+        return true;
     }
 
     /// <summary>Builds the sign-in URL of a registered run (browser navigation).</summary>
@@ -504,9 +659,13 @@ public class WizardSsoService
     public async Task<RegistrationStart?> RetryAsync(WizardSsoRun run, CancellationToken ct)
     {
         Refresh(run);
+        var template = _templates.GetTemplate(run.TemplateId)
+            ?? throw new SsoSetupException("template_unknown", "This sign-in method is not offered.", StatusCodes.Status404NotFound);
+        // A run with entered credentials registered at its start: "Try again" signs in again.
+        var signInOnly = MethodOf(template)?.Interaction == RegistrationInteraction.Credentials;
         try
         {
-            run.Retry(SystemClock.UtcNow);
+            run.Retry(SystemClock.UtcNow, signInOnly);
         }
         catch (InvalidOperationException ex)
         {
@@ -517,9 +676,11 @@ public class WizardSsoService
         {
             return null;
         }
+        if (signInOnly)
+        {
+            throw new SsoSetupException("retry_not_possible", "Start the sign-in with this provider again.", StatusCodes.Status409Conflict);
+        }
 
-        var template = _templates.GetTemplate(run.TemplateId)
-            ?? throw new SsoSetupException("template_unknown", "This sign-in method is not offered.", StatusCodes.Status404NotFound);
         return await StartPairingAsync(run, template, ct);
     }
 
@@ -591,7 +752,7 @@ public class WizardSsoService
     }
 
     private RegistrationContext Context(WizardSsoRun run, IdentityProviderTemplate template, string providerName, string state) => new(
-        template.AuthorityUrl!,
+        run.Authority ?? template.AuthorityUrl!,
         providerName,
         SsoSetupService.InstallationName(run.BaseUrl),
         run.BaseUrl,

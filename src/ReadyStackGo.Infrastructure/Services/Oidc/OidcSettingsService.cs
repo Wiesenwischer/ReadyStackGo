@@ -133,6 +133,7 @@ public class OidcSettingsService : IOidcSettingsService
         ClaimsFromUserInfo = p.ClaimsFromUserInfo,
         PairedAt = p.PairedAt,
         PairedBy = p.PairedBy,
+        RegisteredAs = p.RegisteredAs,
         TrustUnverifiedEmail = p.TrustUnverifiedEmail,
         TestedSignIn = p.TestedSignIn == null
             ? null
@@ -175,6 +176,7 @@ public class OidcSettingsService : IOidcSettingsService
             ClaimsFromUserInfo = c.ClaimsFromUserInfo ?? false,
             PairedAt = c.PairedAt,
             PairedBy = c.PairedBy,
+            RegisteredAs = string.IsNullOrWhiteSpace(c.RegisteredAs) ? null : c.RegisteredAs,
             TrustUnverifiedEmail = c.TrustUnverifiedEmail ?? true,
             TestedSignIn = c.TestedSignIn == null
                 ? null

@@ -18,12 +18,18 @@ public class IdentityProviderTemplateDto
     public string? AuthorityExample { get; set; }
     public string RegistrationKind { get; set; } = string.Empty;
 
-    /// <summary>"manualEntry" or "connect".</summary>
+    /// <summary>"manualEntry", "connect" or "credentials".</summary>
     public string Interaction { get; set; } = string.Empty;
     public bool RequireHttps { get; set; }
     public string? HelpUrl { get; set; }
 
-    public static IdentityProviderTemplateDto From(IdentityProviderTemplate t, IEnumerable<IClientRegistrationMethod> methods) => new()
+    /// <summary>Suggested provider name (part of the redirect URI).</summary>
+    public string ProviderName { get; set; } = string.Empty;
+
+    /// <summary>Inputs and texts of a kind with entered credentials; null for other kinds.</summary>
+    public RegistrationFormDto? RegistrationForm { get; set; }
+
+    public static IdentityProviderTemplateDto From(IdentityProviderTemplate t, IEnumerable<IClientRegistrationMethod> methods, string? baseUrl = null) => new()
     {
         Id = t.Id,
         Name = t.Name,
@@ -37,11 +43,71 @@ public class IdentityProviderTemplateDto
         RegistrationKind = t.RegistrationKind,
         Interaction = InteractionName(methods.FirstOrDefault(m => m.Kind == t.RegistrationKind)?.Interaction),
         RequireHttps = t.RequireHttps,
-        HelpUrl = t.HelpUrl
+        HelpUrl = t.HelpUrl,
+        ProviderName = t.ProviderName,
+        RegistrationForm = RegistrationFormDto.From(methods.FirstOrDefault(m => m.Kind == t.RegistrationKind)?.DescribeForm(baseUrl))
     };
 
-    public static string InteractionName(RegistrationInteraction? interaction) =>
-        interaction == RegistrationInteraction.Connect ? "connect" : "manualEntry";
+    public static string InteractionName(RegistrationInteraction? interaction) => interaction switch
+    {
+        RegistrationInteraction.Connect => "connect",
+        RegistrationInteraction.Credentials => "credentials",
+        _ => "manualEntry"
+    };
+}
+
+public class RegistrationInputDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public string? Hint { get; set; }
+    public bool Secret { get; set; }
+    public bool Required { get; set; }
+    public string? Suggestion { get; set; }
+    public bool NamesRegistration { get; set; }
+}
+
+public class RegistrationTextsDto
+{
+    public string Intro { get; set; } = string.Empty;
+    public string ReconnectIntro { get; set; } = string.Empty;
+    public List<string> WhatHappens { get; set; } = new();
+    public string NotStored { get; set; } = string.Empty;
+    public string WrongAccount { get; set; } = string.Empty;
+    public string NoAccount { get; set; } = string.Empty;
+    public string HaveAccount { get; set; } = string.Empty;
+}
+
+public class RegistrationFormDto
+{
+    public List<RegistrationInputDto> Inputs { get; set; } = new();
+    public RegistrationTextsDto Texts { get; set; } = new();
+
+    public static RegistrationFormDto? From(RegistrationForm? form) => form == null
+        ? null
+        : new RegistrationFormDto
+        {
+            Inputs = form.Inputs.Select(i => new RegistrationInputDto
+            {
+                Id = i.Id,
+                Label = i.Label,
+                Hint = i.Hint,
+                Secret = i.Secret,
+                Required = i.Required,
+                Suggestion = i.Suggestion,
+                NamesRegistration = i.NamesRegistration
+            }).ToList(),
+            Texts = new RegistrationTextsDto
+            {
+                Intro = form.Texts.Intro,
+                ReconnectIntro = form.Texts.ReconnectIntro,
+                WhatHappens = form.Texts.WhatHappens.ToList(),
+                NotStored = form.Texts.NotStored,
+                WrongAccount = form.Texts.WrongAccount,
+                NoAccount = form.Texts.NoAccount,
+                HaveAccount = form.Texts.HaveAccount
+            }
+        };
 }
 
 public class CheckItemDto
@@ -168,12 +234,28 @@ public class SsoErrorDto
 
     /// <summary>The underlying cause on its own, when the error has one (e.g. why a provider is unreachable).</summary>
     public string? Reason { get; set; }
+
+    /// <summary>Title of the message, when the error has its own (registration with credentials).</summary>
+    public string? Title { get; set; }
+
+    /// <summary>
+    /// Texts for single fields (field id → text). Not "errors": the web client reads that as
+    /// FastEndpoints validation errors.
+    /// </summary>
+    public Dictionary<string, string>? InputErrors { get; set; }
 }
 
 internal static class SsoResponses
 {
     public static Task SendErrorAsync(HttpContext http, SsoSetupException ex, CancellationToken ct) =>
-        http.Response.SendAsync(new SsoErrorDto { Code = ex.Code, Message = ex.Message, Reason = ex.Reason }, ex.StatusCode, cancellation: ct);
+        http.Response.SendAsync(new SsoErrorDto
+        {
+            Code = ex.Code,
+            Message = ex.Message,
+            Reason = ex.Reason,
+            Title = ex.Title,
+            InputErrors = ex.InputErrors?.ToDictionary(e => e.Key, e => e.Value)
+        }, ex.StatusCode, cancellation: ct);
 
     public static Task SendErrorAsync(HttpContext http, string code, string message, int status, CancellationToken ct) =>
         http.Response.SendAsync(new SsoErrorDto { Code = code, Message = message }, status, cancellation: ct);

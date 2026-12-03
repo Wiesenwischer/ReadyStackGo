@@ -43,6 +43,8 @@ public class Program
 
         MapEndpoints(app, state);
         UserInfoIssuer.Map(app, state);
+        AmsIdentityManagement.Seed(state);
+        AmsIdentityManagement.Map(app, state);
         return app;
     }
 

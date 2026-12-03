@@ -48,6 +48,28 @@ public class SsoSetupSession
     /// <summary>Credentials were obtained by a registration in this session (connect or reconnect).</summary>
     public bool RegisteredInSession { get; set; }
 
+    /// <summary>Name of the registration at the provider (registration with credentials).</summary>
+    public string? RegisteredAs { get; set; }
+
+    /// <summary>The redirect URI the last registration with credentials was made for.</summary>
+    public string? RegisteredRedirectUri { get; set; }
+
+    /// <summary>
+    /// A template with entered credentials was set up by hand instead ("Enter client ID and
+    /// secret instead"): the provider is saved as a manually registered one.
+    /// </summary>
+    public bool ManualFallback { get; set; }
+
+    /// <summary>Client IDs a registration with credentials obtained in this session.</summary>
+    public HashSet<string> ClientIdsRegisteredInSession { get; } = new(StringComparer.Ordinal);
+
+    private int _registering;
+
+    /// <summary>Marks a registration with credentials as running; false if one runs already (double click, second tab).</summary>
+    public bool TryBeginRegistration() => Interlocked.CompareExchange(ref _registering, 1, 0) == 0;
+
+    public void EndRegistration() => Interlocked.Exchange(ref _registering, 0);
+
     /// <summary>Result of the discovery checks of step "Provider address".</summary>
     public OidcCheckReport? Discovery { get; set; }
 

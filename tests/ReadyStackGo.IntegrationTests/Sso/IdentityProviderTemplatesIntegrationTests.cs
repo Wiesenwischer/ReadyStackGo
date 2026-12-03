@@ -29,7 +29,7 @@ public class IdentityProviderTemplatesIntegrationTests : IAsyncLifetime
 
         var templates = await ListAsync(browser);
 
-        templates.Select(Id).Should().Equal("wysch", "generic-oidc");
+        templates.Select(Id).Should().Equal("wysch", "ams-identity", "generic-oidc");
         var wysch = templates.Single(t => Id(t) == "wysch");
         wysch.GetProperty("authorityUrl").GetString().Should().Be("https://id.wysch.wiesenwischer.de/");
         wysch.GetProperty("interaction").GetString().Should().Be("connect");
@@ -62,7 +62,7 @@ public class IdentityProviderTemplatesIntegrationTests : IAsyncLifetime
 
         var templates = await ListAsync(browser);
 
-        templates.Select(Id).Should().Equal("wysch", "acme", "generic-oidc");
+        templates.Select(Id).Should().Equal("wysch", "ams-identity", "acme", "generic-oidc");
         templates.Single(t => Id(t) == "wysch").GetProperty("authorityUrl").GetString().Should().Be(TestIdentityProviderHost.Issuer);
         var acme = templates.Single(t => Id(t) == "acme");
         acme.GetProperty("name").GetString().Should().Be("Acme SSO");
@@ -82,7 +82,7 @@ public class IdentityProviderTemplatesIntegrationTests : IAsyncLifetime
 
         var templates = await ListAsync(browser);
 
-        templates.Select(Id).Should().Equal("wysch", "generic-oidc");
+        templates.Select(Id).Should().Equal("wysch", "ams-identity", "generic-oidc");
     }
 
     [Fact]

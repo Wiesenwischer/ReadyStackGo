@@ -48,6 +48,9 @@ public class OidcProviderConfig
 
     public string? PairedBy { get; set; }
 
+    /// <summary>Name of the registration at the provider (registration with credentials); missing means none.</summary>
+    public string? RegisteredAs { get; set; }
+
     /// <summary>Missing means true (behavior of providers created before this setting existed).</summary>
     public bool? TrustUnverifiedEmail { get; set; }
 

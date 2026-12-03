@@ -81,7 +81,7 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
         params string[] kinds)
     {
         var options = new IdentityProviderTemplateOptions { Path = path ?? _root, Enabled = enabled };
-        var methods = (kinds.Length == 0 ? new[] { RegistrationKinds.Manual, RegistrationKinds.Pairing } : kinds)
+        var methods = (kinds.Length == 0 ? new[] { RegistrationKinds.Manual, RegistrationKinds.Pairing, RegistrationKinds.AmsIdentity } : kinds)
             .Select(k => (IClientRegistrationMethod)new FakeRegistrationMethod(k));
         return new IdentityProviderTemplateCatalog(
             new StaticOptionsMonitor(options),
@@ -102,6 +102,9 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
     {
         public string Kind => kind;
         public RegistrationInteraction Interaction => RegistrationInteraction.ManualEntry;
+        public bool ObtainsCredentials => false;
+
+        public RegistrationForm? DescribeForm(string? baseUrl) => null;
 
         public Task<RegistrationStart> StartAsync(RegistrationContext context, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
@@ -115,11 +118,11 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
     #region Built-in templates
 
     [Fact]
-    public void GetTemplates_BuiltIn_ContainsWyschAndGenericOidcSortedByOrder()
+    public void GetTemplates_BuiltIn_ContainsWyschAmsIdentityAndGenericOidcSortedByOrder()
     {
         var templates = CreateCatalog(path: Path.Combine(_root, "missing")).GetTemplates();
 
-        templates.Select(t => t.Id).Should().Equal("wysch", "generic-oidc");
+        templates.Select(t => t.Id).Should().Equal("wysch", "ams-identity", "generic-oidc");
     }
 
     [Fact]
@@ -216,7 +219,7 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
 
         var templates = CreateCatalog().GetTemplates();
 
-        templates.Select(t => t.Id).Should().Equal("wysch", "keycloak", "generic-oidc");
+        templates.Select(t => t.Id).Should().Equal("wysch", "ams-identity", "keycloak", "generic-oidc");
     }
 
     [Fact]
@@ -410,29 +413,16 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
 
     #endregion
 
-    #region Example templates (examples/identity-provider-templates)
-
-    private static string ExamplesDirectory => Path.Combine(AppContext.BaseDirectory, "ExampleTemplates");
+    #region Built-in template ams.identity
 
     [Fact]
-    public void ExampleTemplates_EveryFolderIsAValidTemplate()
+    public void BuiltIn_AmsIdentity_HasExactlyTheseFields()
     {
-        var folders = Directory.GetDirectories(ExamplesDirectory).Select(Path.GetFileName).ToList();
-
-        var templates = CreateCatalog(path: ExamplesDirectory, withBuiltIn: false).GetTemplates();
-
-        folders.Should().NotBeEmpty();
-        templates.Select(t => t.Id).Should().BeEquivalentTo(folders, "an example that the catalog skips is of no use to an operator");
-    }
-
-    [Fact]
-    public void ExampleTemplate_AmsIdentity_HasExactlyTheseFields()
-    {
-        var template = CreateCatalog(path: ExamplesDirectory, withBuiltIn: false).GetTemplate("ams-identity");
+        var template = CreateCatalog(path: Path.Combine(_root, "missing")).GetTemplate("ams-identity");
 
         template.Should().NotBeNull();
         template!.Name.Should().Be("ams.identity");
-        template.Description.Should().NotBeNullOrWhiteSpace();
+        template.Description.Should().Be("Sign in with ams.identity. Registers itself with an account you enter once.");
         template.SetupDescription.Should().Be(template.Description);
         template.Order.Should().Be(20);
         template.ProviderName.Should().Be("ams-identity");
@@ -442,7 +432,7 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
         template.AuthorityUrl.Should().BeNull();
         template.AuthorityInput!.Hint.Should().Contain("/identity/<tenant>/oidc");
         template.AuthorityInput.Example.Should().StartWith("https://").And.EndWith("/oidc");
-        template.RegistrationKind.Should().Be(RegistrationKinds.Manual);
+        template.RegistrationKind.Should().Be(RegistrationKinds.AmsIdentity);
         // No PAR endpoint; many installations run on http, so https is not forced.
         template.RequirePar.Should().BeFalse();
         template.RequireHttps.Should().BeFalse();
@@ -451,34 +441,57 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
         // Email and names are delivered at the UserInfo endpoint.
         template.ClaimsFromUserInfo.Should().BeTrue();
         template.HelpUrl.Should().StartWith("https://");
-        // The setup wizard offers only templates with a fixed address and pairing.
-        template.OfferInSetup.Should().BeFalse();
-        template.HasIcon.Should().BeFalse("the logo belongs to the vendor; a distribution adds icon.svg");
+        // The setup wizard offers it: the first administrator may be an ams.identity account.
+        template.OfferInSetup.Should().BeTrue();
+        template.HasIcon.Should().BeFalse("the logo belongs to the vendor; the tile shows the key");
     }
 
     [Fact]
-    public void ExampleTemplate_AmsIdentity_IsNotBuiltIn()
+    public void BuiltIn_AmsIdentity_SortsBetweenWyschAndGenericOidc()
     {
-        var builtIn = CreateCatalog(path: Path.Combine(_root, "missing"));
+        var templates = CreateCatalog(path: Path.Combine(_root, "missing")).GetTemplates();
 
-        builtIn.GetTemplate("ams-identity").Should().BeNull("the image offers it only when a distribution or the operator ships it");
+        templates.Select(t => t.Id).Should().Equal("wysch", "ams-identity", "generic-oidc");
     }
 
     [Fact]
-    public void ExampleTemplate_AmsIdentity_NextToTheBuiltIns_SortsBetweenWyschAndGenericOidc()
+    public void BuiltIn_AmsIdentity_CanBeSwitchedOffWithTheEnabledList()
     {
-        var templates = CreateCatalog(path: ExamplesDirectory).GetTemplates();
-
-        templates.Select(t => t.Id).Should().ContainInConsecutiveOrder("wysch", "ams-identity")
-            .And.EndWith("generic-oidc");
-    }
-
-    [Fact]
-    public void ExampleTemplate_AmsIdentity_CanBeSwitchedOffWithTheEnabledList()
-    {
-        var templates = CreateCatalog(path: ExamplesDirectory, enabled: "wysch,generic-oidc").GetTemplates();
+        var templates = CreateCatalog(path: Path.Combine(_root, "missing"), enabled: "wysch,generic-oidc").GetTemplates();
 
         templates.Select(t => t.Id).Should().Equal("wysch", "generic-oidc");
+    }
+
+    [Fact]
+    public void BuiltIn_AmsIdentity_WithoutItsRegistrationKind_IsSkipped()
+    {
+        var templates = CreateCatalog(path: Path.Combine(_root, "missing"),
+            kinds: [RegistrationKinds.Manual, RegistrationKinds.Pairing]).GetTemplates();
+
+        templates.Select(t => t.Id).Should().NotContain("ams-identity");
+    }
+
+    [Fact]
+    public void DirectoryTemplate_AmsIdentity_WithManualRegistration_ReplacesTheBuiltIn()
+    {
+        // An operator who mounted the former example template keeps the manual registration
+        // until the mount is removed.
+        WriteTemplate("ams-identity", """
+            {
+              "id": "ams-identity",
+              "name": "ams.identity",
+              "description": "Former example template.",
+              "order": 20,
+              "provider": { "name": "ams-identity", "displayName": "ams.identity" },
+              "authority": { "input": { "hint": "Tenant address." } },
+              "registration": { "kind": "manual" }
+            }
+            """);
+
+        var template = CreateCatalog().GetTemplate("ams-identity");
+
+        template!.RegistrationKind.Should().Be(RegistrationKinds.Manual);
+        template.Description.Should().Be("Former example template.");
     }
 
     #endregion
@@ -678,7 +691,7 @@ public class IdentityProviderTemplateCatalogTests : IDisposable
     [InlineData("  ")]
     public void GetTemplates_EnabledEmpty_OffersAll(string? enabled)
     {
-        CreateCatalog(enabled: enabled).GetTemplates().Should().HaveCount(2);
+        CreateCatalog(enabled: enabled).GetTemplates().Should().HaveCount(3);
     }
 
     [Fact]

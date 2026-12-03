@@ -47,7 +47,8 @@ public class WizardSsoRun
 {
     public static readonly TimeSpan DefaultDuration = TimeSpan.FromMinutes(15);
 
-    public WizardSsoRun(string id, string templateId, string flowSecret, string baseUrl, DateTime startedAt, TimeSpan duration)
+    public WizardSsoRun(string id, string templateId, string flowSecret, string baseUrl, DateTime startedAt, TimeSpan duration,
+        string? authority = null)
     {
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Id is required.", nameof(id));
         if (string.IsNullOrWhiteSpace(templateId)) throw new ArgumentException("Template is required.", nameof(templateId));
@@ -58,6 +59,7 @@ public class WizardSsoRun
         TemplateId = templateId;
         FlowSecret = flowSecret;
         BaseUrl = baseUrl;
+        Authority = authority;
         StartedAt = startedAt;
         ExpiresAt = startedAt + duration;
         State = WizardSsoRunState.Started;
@@ -67,6 +69,12 @@ public class WizardSsoRun
     public string TemplateId { get; }
     public string FlowSecret { get; }
     public string BaseUrl { get; }
+
+    /// <summary>
+    /// The provider address the user entered (templates without a fixed address); null when the
+    /// template fixes it.
+    /// </summary>
+    public string? Authority { get; }
     public DateTime StartedAt { get; }
     public DateTime ExpiresAt { get; }
     public TimeSpan Duration => ExpiresAt - StartedAt;
@@ -147,9 +155,10 @@ public class WizardSsoRun
     /// <summary>
     /// "Try again" from Failed before the run expires: back to Registered (sign in again) when
     /// the provider is saved and the failure was about the sign-in, otherwise back to Started
-    /// (pair again).
+    /// (pair again). With <paramref name="signInOnly"/> (a run that registered on the server at
+    /// its start and has nothing to pair) a run with a saved provider always signs in again.
     /// </summary>
-    public void Retry(DateTime now)
+    public void Retry(DateTime now, bool signInOnly = false)
     {
         if (State != WizardSsoRunState.Failed)
         {
@@ -161,7 +170,7 @@ public class WizardSsoRun
         }
         EnsureNotExpired(now);
 
-        State = ProviderName != null && FailureReason != null && WizardSsoFailure.RetriesSignIn(FailureReason)
+        State = ProviderName != null && FailureReason != null && (signInOnly || WizardSsoFailure.RetriesSignIn(FailureReason))
             ? WizardSsoRunState.Registered
             : WizardSsoRunState.Started;
         FailureReason = null;
