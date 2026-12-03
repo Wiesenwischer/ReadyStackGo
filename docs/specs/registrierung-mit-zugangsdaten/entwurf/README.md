@@ -3,8 +3,9 @@
 - **Vorhaben:** #527 (Wiesenwischer/ReadyStackGo), Spezifikation `docs/specs/registrierung-mit-zugangsdaten.md`
 - **Figma-Datei:** „ReadyStackGo Design“, Key `RxVNdSKNs7PpJqkYgvb6a1` (aus `works/products/readystackgo.md`)
 - **Seite:** „App“ (`2:99`). Abschnitt „Identity Provider / Registrierung mit Zugangsdaten (Vorhaben #527)“ (`712:8854`),
-  dunkle Kopien unter „… dunkel (Türkis)“ (`714:10228`)
-- **Freigabe:** freigegeben mit dem Merge von PR #528
+  dunkle Kopien unter „… dunkel (Türkis)“ (`714:10228`); die Rahmen des Wizards unter „Identity Provider / Wizard mit
+  ams.identity (Vorhaben #527, Erweiterung)“ (`791:10392`)
+- **Freigabe:** freigegeben mit dem Merge von PR #528, erweitert um den Wizard mit dem Merge von PR #530
 - **Baut auf:** `docs/specs/identity-provider-vorlagen/entwurf/` (Vorhaben #498, freigegeben mit PR #499). Aufbau der
   Seite, Schrittanzeige, Karte, Fußzeile und alle Komponenten kommen von dort.
 
@@ -44,6 +45,21 @@ Link-Muster: `https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=<a>-<b
 | Provider „ams.identity“ | „Reconnect“: Karte „Register again at ams.identity“ fragt die Zugangsdaten neu ab | `714:9954` | [Figma](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=714-9954) | `sso-provider-ams-identity-reconnect.png` |
 | Provider „ams.identity“ (dunkel) | „Reconnect“ | `714:10315` | [Figma](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=714-10315) | `sso-provider-ams-identity-reconnect-dunkel.png` |
 | Provider „ams.identity“ | neu registriert, weiter zur Test-Anmeldung | `714:10097` | [Figma](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=714-10097) | `sso-provider-ams-identity-neu-registriert.png` |
+
+### 4. Wizard (Ersteinrichtung) mit ams.identity (Erweiterung)
+
+| Oberfläche | Zustand | Node-ID | Link | Bild |
+|---|---|---|---|---|
+| Wizard, Schritt 1 „How do you want to sign in?“ | „ams.identity“ gewählt, drei Kacheln in zwei Spalten | `791:10393` | [Figma](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10393) | `wizard-anmeldeart-ams-identity.png` |
+| Wizard, ams.identity-Weg | ausgefüllt, Fokus im Passwortfeld | `791:10511` | [Figma](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10511) | `wizard-ams-identity-registrieren.png` |
+| Wizard, ams.identity-Weg (dunkel) | ausgefüllt | `791:10899` | [Figma](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10899) | `wizard-ams-identity-registrieren-dunkel.png` |
+| Wizard, ams.identity-Weg | läuft: Felder gesperrt, „Registering with ams.identity…“ | `791:10624` | [Figma](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10624) | `wizard-ams-identity-registrieren-laeuft.png` |
+| Wizard, ams.identity-Weg | Fehler: Zugangsdaten abgelehnt | `791:10752` | [Figma](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10752) | `wizard-ams-identity-fehler-zugangsdaten.png` |
+| Wizard, ams.identity-Weg | Ergebnis „Signed in as …“ via ams.identity | `791:10868` | [Figma](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10868) | `wizard-ams-identity-angemeldet.png` |
+
+Die Rahmen sind Kopien der Wizard-Rahmen aus dem Entwurf zu #498 (`171:2534`, `171:2624`, `172:2728`), ergänzt um die
+Felder, den Hinweis und die Feldzustände aus dem Schritt „Register“ dieses Entwurfs (`712:8855`, `713:9300`). Neue
+Komponenten oder Varianten gibt es auch hier nicht.
 
 Der Rahmen `173:3277` ist ein Rahmen des Entwurfs zu #498 und wurde geändert, nicht daneben neu gebaut: Die Kachelreihe
 ist jetzt zweispaltig mit Umbruch und zeigt drei Kacheln. Das Bild `sso-lauf-vorlage.png` im Ordner des Entwurfs zu #498
@@ -144,6 +160,42 @@ löst „Register automatically“ aus, wenn der Knopf frei ist.
   Zugangsdaten gelten erst nach einer erfolgreichen Test-Anmeldung. Der Text lautet dann „The new client ID and secret
   take effect after a successful test sign-in; until then the old settings stay active.“
 
+**Wizard (Ersteinrichtung) mit ams.identity**
+- Schritt 1 „How do you want to sign in?“ zeigt die Kacheln in zwei Spalten mit Umbruch, in dieser Reihenfolge:
+  „Built-in sign-in“, dann die Vorlagen, die der Wizard anbietet, in der Reihenfolge des Katalogs (WYSCH,
+  ams.identity). Die Kachel „ams.identity“ trägt Titel und Text der Vorlage wie im Schritt „Template“ („Sign in with
+  ams.identity. Registers itself with an account you enter once.“) und das Schlüssel-Symbol.
+- Mit „ams.identity“ führt „Continue“ zur Karte „Connect with ams.identity“ (Untertitel „Sign in with ams.identity“,
+  Schrittanzeige wie beim WYSCH-Weg). Text: „Enter an ams.identity account that may manage deployments. ReadyStackGo
+  registers itself at your tenant, then you sign in with ams.identity, and that account becomes the first
+  administrator.“
+- Felder in dieser Reihenfolge: „Address of this installation“ (wie beim WYSCH-Weg, Vorschlag aus dem Browser),
+  „ams.identity address“ (Wert leer, Platzhalter und Hinweis aus der Vorlage: „The OpenID Connect address of your
+  tenant. It ends with /identity/<tenant>/oidc.“), dann die Felder der Registrierungsart wie im Schritt „Register“:
+  „Account name“ und „Password“ nebeneinander, „Registration name“ links mit Vorschlag aus der Adresse dieser
+  Installation. Ändert sich die Adresse, folgt der Vorschlag, solange der Name nicht von Hand geändert wurde.
+- Darunter der Kasten „What happens“ mit drei Zeilen: Anmeldung mit dem Konto und Registrierung als Client, Name und
+  Passwort einmal benutzt und nie gespeichert; die Redirect-URI im Klartext („You enter nothing at the provider.“);
+  danach die Anmeldung bei ams.identity, und dieses Konto wird der erste Administrator.
+- Knopf „Register and sign in with ams.identity“ (Provider Button mit Schlüssel-Symbol), gesperrt, solange ein Feld
+  leer oder eine Adresse ungültig ist. Die Eingabetaste in einem Feld löst ihn aus, wenn er frei ist. Darunter „Use
+  built-in sign-in instead“ wie beim WYSCH-Weg.
+- **Läuft:** alle Felder gesperrt, der Knopf heißt „Registering with ams.identity…“, „Back“ und „Use built-in sign-in
+  instead“ sind gesperrt. ReadyStackGo prüft zuerst die Adresse von ams.identity (Discovery), dann registriert es, und
+  der Browser geht ohne weiteren Klick zur Anmeldung bei ams.identity. Das Zeitfenster des Wizards läuft weiter.
+- **Fehler vor der Anmeldung:** Hinweis (Fehler) zwischen Text und Feldern, das Formular bleibt bedienbar. Titel,
+  Texte und Felder im Fehlerzustand wie in der Tabelle „Fehler“ des Schritts „Register“, mit zwei Änderungen: „ams.identity
+  is not reachable“ und eine Adresse ohne Discovery markieren das Feld „ams.identity address“ („No OpenID Connect
+  discovery at this address. Check the address of your tenant.“); der Text zu „keine Berechtigung“ endet mit „Use
+  another account, or use built-in sign-in now and add ams.identity later under Settings › Single Sign-On.“, weil der
+  Wizard keinen Ausweg von Hand hat. Eigenen Rahmen hat „Zugangsdaten abgelehnt“.
+- **Nach der Rückkehr von ams.identity:** wie beim WYSCH-Weg das Ergebnis „Signed in as …“ mit „via ams.identity“ und
+  dem Provider „ams-identity“, eingeschaltet. Abbruch bei ams.identity, keine bestätigte E-Mail-Adresse, abgelaufenes
+  Zeitfenster und „anderswo abgeschlossen“ zeigen die Fehlerkarten des WYSCH-Wegs mit „ams.identity“ im Text; „Try
+  again“ meldet erneut an, ohne erneut zu registrieren.
+- Tabulatorreihenfolge: Back, Address of this installation, ams.identity address, Account name, Password, Registration
+  name, „Register and sign in with ams.identity“, „Use built-in sign-in instead“.
+
 ## Festlegungen, die die Spezifikation nicht vorgibt
 
 Alle als Vorschlag im Entwurf (30.11.2026), freigegeben mit dem Merge:
@@ -163,9 +215,19 @@ Alle als Vorschlag im Entwurf (30.11.2026), freigegeben mit dem Merge:
 - Werte aus den Bildern (`rsgo.example.com`, `identity.example.com/identity/main/oidc`, `alex.admin`,
   `rsgo:rsgo.example.com:web`) sind Beispieldaten. Wie Vorschlagswert und Client-ID gebildet werden, legt der Plan fest.
 
+Für den Wizard (Erweiterung, 03.12.2026), ebenfalls als Vorschlag im Entwurf:
+
+- Ein Schritt statt drei: Adresse dieser Installation, Adresse von ams.identity und Zugangsdaten stehen auf einer
+  Karte, weil das Zeitfenster des Wizards kurz ist und der WYSCH-Weg ebenfalls eine Karte hat.
+- Kein Ausweg von Hand im Wizard. Wer kein passendes Konto hat, nimmt „Use built-in sign-in instead“ und fügt
+  ams.identity danach unter Settings › Single Sign-On hinzu, wo der Ausweg von Hand angeboten wird.
+- Registrieren und Anmelden hängen an einem Knopf; nach der Registrierung geht der Browser direkt zur Anmeldung, ohne
+  Zwischenkarte „Registered as …“.
+- Die Kachelreihe von Schritt 1 bricht wie die Vorlagenauswahl in zwei Spalten um.
+
 ### Von Marcus entschieden
 
-Quelle für beide: Marcus im Chat, 30.11.2026.
+Quelle für die ersten beiden: Marcus im Chat, 30.11.2026.
 
 - **Symbol für ams.identity:** Die Kachel, die Zeile in der Liste und der Knopf auf der Anmeldeseite zeigen das
   Schlüssel-Symbol, das jede Vorlage ohne eigenes Symbol bekommt. Ein eigenes Logo kommt erst, wenn die Datei vorliegt
@@ -175,6 +237,11 @@ Quelle für beide: Marcus im Chat, 30.11.2026.
   ohne passendes Konto nicht entfernt und neu angelegt werden, was die Verknüpfungen der Benutzer löste. Die
   Spezifikation nennt den Ausweg nur für den Schritt „Register“; der Entwurf ergänzt sie hier, und der Plan übernimmt
   es.
+- **ams.identity im Wizard** (Marcus, 03.12.2026, als Ziel: „Der Benutzer kann zu Beginn im Wizard ams.identity als
+  Provider auswählen und einrichten. Eine Anmeldung an ReadyStackGo über ams.identity ist nach der Einrichtung
+  möglich.“): Die Ersteinrichtung bietet ams.identity an, und der erste Administrator kann ein Konto von dort sein. Die
+  Spezifikation führt das unter „Nicht-Umfang“ und als offene Frage mit dem Vorschlag „eigenes Vorhaben“; diese
+  Entscheidung holt es in dieses Vorhaben, und der Plan übernimmt es.
 
 ## Hinweise für die Umsetzung
 
@@ -186,6 +253,10 @@ Quelle für beide: Marcus im Chat, 30.11.2026.
 - Die Texte der Fehler oben sind die Texte der Oberfläche; die Registrierungsart liefert den Grund als Kennung, nicht
   als fertigen Satz, damit jeder Grund seinen eigenen Titel bekommt.
 - Neue Variablen gibt es nicht; ein Export der Tokens ist nicht nötig.
+- Wizard: Er bietet heute nur Vorlagen mit fester Adresse und Kopplung im Browser an (`WizardSsoService.OfferedTemplates`).
+  Für ams.identity braucht er die Adresse aus der Eingabe, die Interaktion `Credentials` und die Vorlage mit
+  `offerInSetup: true`. Ab der Anmeldung („Signed in as …“, Fehlerkarten, „Try again“) gilt der Ablauf des WYSCH-Wegs
+  unverändert.
 
 ## Offene Fragen
 
