@@ -4,7 +4,9 @@ Vorhaben #527 · Spezifikation [`docs/specs/registrierung-mit-zugangsdaten.md`](
 Entwurf [`docs/specs/registrierung-mit-zugangsdaten/entwurf/README.md`](../specs/registrierung-mit-zugangsdaten/entwurf/README.md)
 (freigegeben mit dem Merge von PR #528) · Vorgänger: Pläne [`identity-provider-vorlagen.md`](identity-provider-vorlagen.md)
 (#498) und [`ams-identity-anmeldung.md`](ams-identity-anmeldung.md) · Stand der Planung: `origin/main` 5e92e83f, 01.12.2026;
-überarbeitet am 02.12.2026 mit der Antwort von Marcus zur Verwaltungsschnittstelle von ams.identity (Kommentar in #529)
+überarbeitet am 02.12.2026 mit der Antwort von Marcus zur Verwaltungsschnittstelle von ams.identity und am 03.12.2026 mit
+seiner Berichtigung (Rumpf als JSON, Scope `openid`, kodierte Kennungen, Einträge mit Platzhalter, Aufräumen nach der
+Probe; beide Kommentare in #529)
 
 ## 1. Kontext
 
@@ -204,7 +206,10 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   (a) sein Dienst `web` die Redirect-URI dieses Providers dieser Installation in `browserFlowLoginRedirectUris` trägt,
   ordinal verglichen wie in `AdoptionApplicableAsync` (`SsoSetupService.cs:365-366`), ein relativer Eintrag an `homeUrl`
   des Dienstes angehängt, oder (b) seine Client-ID in derselben Einrichtungssitzung registriert wurde (zurück zu „This
-  installation“, Adresse geändert, neu registriert). Für (b) gibt die Sitzung ihre Client-IDs mit: `RegistrationContext`
+  installation“, Adresse geändert, neu registriert). Für (a) zählt nur ein genau gleicher Eintrag (Marcus, 03.12.2026):
+  Ein Eintrag darf auf den Platzhalter `*` für den Pfad enden (Dokumentation der Client-Bibliothek), und ein solcher
+  zählt nie, auch wenn er die Redirect-URI abdeckt. Deckt nur er sie ab, ist das Deployment fremd; steht daneben der
+  genaue Eintrag, ist es das eigene. Für (b) gibt die Sitzung ihre Client-IDs mit: `RegistrationContext`
   bekommt am Ende `IReadOnlyCollection<string>? ClientIdsRegisteredInSession = null` (E5, Schritt 4). Das eigene
   erneuert V4: Redirect-URI und `homeUrl` neu, neues Secret, Client-ID bleibt. Jedes andere ist fremd:
   `registration_name_taken`, kein `PUT`, beim Anbieter ändert sich nichts. Weil der `PUT` ein Deployment ganz ersetzt,
@@ -215,7 +220,8 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   Hat sich die Adresse der Installation seit der Registrierung geändert, meldet „Reconnect“ „Name schon vergeben“
   (Risiken).
 - **E13 – Aufrufe der Verwaltungsschnittstelle.** Nach der Antwort von Marcus (02.12.2026, Kommentar in #529; Quelle:
-  die Client-Bibliothek der API v5 von ams.identity und eine nur lesende Prüfung gegen einen Mandanten). `{tenant}` ist
+  die Client-Bibliothek der API v5 von ams.identity und eine nur lesende Prüfung gegen einen Mandanten), berichtigt am
+  03.12.2026 nach einem zweiten Blick in die Bibliothek (Rumpf als JSON, Scope `openid`, Kennungen kodiert). `{tenant}` ist
   die Adresse des Providers ohne das abschließende `/oidc`, ein `/` am Ende zählt nicht
   (`https://host/identity/<tenant>/oidc` → `https://host/identity/<tenant>`; diese Form nennt der Hinweis der Vorlage,
   `template.json:9`). Die Verwaltungsschnittstelle liegt unter `{tenant}/api/v5/`. Den Token-Endpunkt liest die Art
@@ -225,41 +231,58 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   | | braucht die Art | Aufruf |
   |---|---|---|
   | V1 | Anmelden mit Name und Passwort | `POST {token_endpoint}`, Formular: `grant_type=password`, `client_id=ams.identity:cli` (öffentlicher Client von ams.identity, ohne Secret), `username`, `password`, kein `scope` → `access_token` |
-  | V2 | Registrierung unter dem Namen suchen | `GET {tenant}/api/v5/deployments/rsgo:<name>` → 404: keine; 200: das Deployment mit `id`, `productId`, `owner`, `createdAt`, `updatedAt` und `services` (je Dienst unter anderem `homeUrl` und `browserFlowLoginRedirectUris`) |
-  | V3 | Client anlegen, Secret lesen | `PUT {tenant}/api/v5/deployments/rsgo:<name>/register` mit dem Rumpf unten (`Content-Type: application/x-yaml`), danach `GET {tenant}/api/v5/clients/rsgo:<name>:web/client-secret` → das Secret als JSON-String |
+  | V2 | Registrierung unter dem Namen suchen | `GET {tenant}/api/v5/deployments/rsgo%3A<name>` → 404: keine; 200: das Deployment mit `id`, `productId`, `owner`, `createdAt`, `updatedAt` und `services` (je Dienst unter anderem `homeUrl` und `browserFlowLoginRedirectUris`) |
+  | V3 | Client anlegen, Secret lesen | `PUT {tenant}/api/v5/deployments/rsgo%3A<name>/register` mit dem Rumpf unten (`Content-Type: application/json`), danach `GET {tenant}/api/v5/clients/rsgo%3A<name>%3Aweb/client-secret` → das Secret als JSON-String |
   | V4 | eigenen Client erneuern | wie V3, der `PUT` mit `?forceNewSecrets=true`: ams.identity erzeugt neue Secrets für alle Clients des Deployments |
 
-  V2 bis V4 tragen `Authorization: Bearer <access_token aus V1>`. Die Kennungen stehen wörtlich in der Adresse (ein `:`
-  ist im Pfadsegment erlaubt, RFC 3986, Abschnitt 3.3). Rumpf des `PUT` mit `homeUrl` = Basis-Adresse und der
-  Redirect-URI des Providers, immer absolut (`RegistrationContext.BaseUrl` und `.RedirectUri`,
-  `IClientRegistrationMethod.cs:38-45`); die Werte hier sind die Beispieldaten des Entwurfs:
+  V2 bis V4 tragen `Authorization: Bearer <access_token aus V1>`. Die Kennungen gehen wie in der Client-Bibliothek durch
+  `Uri.EscapeDataString` in die Adresse, `:` also als `%3A`; die übrigen erlaubten Zeichen (`a-z0-9._-`, E10) bleiben,
+  wie sie sind. Rumpf des `PUT` mit `homeUrl` = Basis-Adresse und der Redirect-URI des Providers, immer absolut
+  (`RegistrationContext.BaseUrl` und `.RedirectUri`, `IClientRegistrationMethod.cs:38-45`); die Werte hier sind die
+  Beispieldaten des Entwurfs:
 
-  ```yaml
-  services:
-    - id: web
-      type: server              # confidential client with a secret
-      name: ReadyStackGo
-      homeUrl: https://rsgo.example.com
-      browserFlow: code
-      browserFlowLoginRedirectUris:
-        - https://rsgo.example.com/api/auth/oidc/ams-identity/callback
-      directFlow: none
-      createScope: false
-      scopes:
-        - name: profile
-          type: implicit
-        - name: email
-          type: implicit
+  ```json
+  {
+    "services": [
+      {
+        "id": "web",
+        "type": "Server",
+        "name": "ReadyStackGo",
+        "homeUrl": "https://rsgo.example.com",
+        "browserFlow": "Code",
+        "browserFlowLoginRedirectUris": ["https://rsgo.example.com/api/auth/oidc/ams-identity/callback"],
+        "directFlow": "None",
+        "createScope": false,
+        "scopes": [
+          { "name": "openid", "type": "Implicit" },
+          { "name": "profile", "type": "Implicit" },
+          { "name": "email", "type": "Implicit" }
+        ]
+      }
+    ]
+  }
   ```
+
+  `type` `Server` ist ein vertraulicher Client mit Secret. Die Werte der Aufzählungen schreibt die Art so, wie die
+  Bibliothek sie schreibt und ein `GET` eines bestehenden Deployments sie liefert: `Server`, `Code`, `None`, `Implicit`.
+  **Ergänzung zur Spezifikation (Marcus, 03.12.2026):** Sie nennt für den Client die Scopes `profile` und `email`
+  („Was dazugehört“, `registrierung-mit-zugangsdaten.md:37`); `openid` kommt dazu, weil ReadyStackGo `openid` anfragt (`scopes`
+  der Vorlage, `template.json:16`; der Katalog überspringt eine Vorlage, deren Scopes kein `openid` enthalten,
+  `IdentityProviderTemplateCatalog.cs:257-260`, `:305-308`) und der Browser-Flow-Client eines anderen Produkts `openid`
+  ebenso als `Implicit` listet.
 
   Der `PUT` legt das Deployment an **oder ersetzt es ganz**, deshalb geht ihm immer V2 voraus (E12). Ein neues
   Deployment (V2: 404) bekommt sein Secret mit dem `PUT` allein (V3), ein eigenes erneuert V4. `POST
   {tenant}/api/v5/clients/{clientId}/client-secret/regenerate` gibt es auch; die Art nutzt ihn nicht, weil V4
-  Redirect-URI und Secret in einem Aufruf erneuert. Den Rumpf schreibt YamlDotNet (`SerializerBuilder` mit camelCase,
-  wie der Parser in `RsgoManifestParser.cs:34-38` liest), kein zusammengesetzter Text, damit Adressen sicher maskiert
-  sind. `ReadyStackGo.Infrastructure.Security` bekommt dafür den Paketverweis ausdrücklich, Version 16.3.0 wie
-  `ReadyStackGo.Infrastructure.csproj:20`; heute erreicht es YamlDotNet nur über `ReadyStackGo.Application`
-  (`ReadyStackGo.Application.csproj:18`). Für das Produkt ist es keine neue Abhängigkeit.
+  Redirect-URI und Secret in einem Aufruf erneuert. Den Rumpf schreibt System.Text.Json mit `JsonSerializer.Serialize`
+  wie das Manifest von `PairingRegistrationMethod` (`RegistrationMethods.cs:71-78`, dort ein Dictionary ohne Optionen),
+  hier aus privaten Records der Art mit `JsonSerializerDefaults.Web` (Namen in camelCase); er geht mit `Content-Type:
+  application/json`. Die Werte der Aufzählungen sind Zeichenketten-Konstanten, kein C#-Enum mit
+  `JsonStringEnumConverter`, damit keine Namensregel ihre Schreibweise ändert. Kein zusammengesetzter Text, damit
+  Adressen sicher maskiert sind. Antworten liest die Art mit `JsonDocument` wie `PairingRegistrationMethod` (`TryParse`
+  und `Str`, `RegistrationMethods.cs:179-194`). Die beiden sind dort `private static`; die Umsetzung zieht sie in eine
+  interne Hilfsklasse neben den Arten, die beide Arten nutzen, statt sie zu kopieren. System.Text.Json nutzt das Projekt
+  schon (`RegistrationMethods.cs:2`); ein Paketverweis kommt nicht dazu.
 
   Für alle Aufrufe gilt:
   - Nur an Schema, Host und Port der geprüften Adresse des Mandanten. Endet die Adresse nicht auf `/oidc` oder liegt
@@ -376,13 +399,19 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
     Secret an, vor der Prüfung des Clients (`:146-150`); andere Clients wie heute. Konten `alex.admin` mit dem Recht
     `ManageDeployments` und `victor.viewer` ohne; falscher Name oder falsches Passwort → `invalid_grant`. Das
     Access-Token gilt nur für die Verwaltungsschnittstelle.
-  - Neue Gruppe `/identity/main/api/v5`: `GET deployments/{id}`, `PUT deployments/{id}/register` (YAML,
+  - Neue Gruppe `/identity/main/api/v5`: `GET deployments/{id}`, `PUT deployments/{id}/register` (JSON,
     `forceNewSecrets`) und `GET clients/{id}/client-secret` (JSON-String). Ohne gültiges Token 401, mit `victor.viewer`
-    403, ein unbekanntes Deployment oder ein unbekannter Client 404.
-  - Der `PUT` liest den Rumpf mit YamlDotNet (neuer Paketverweis in `ReadyStackGo.TestIdentityProvider.csproj`), prüft
-    die Form aus E13 (Dienst `web`, `type: server`, `browserFlow: code`, mindestens eine Redirect-URI) und nimmt
-    Redirect-URIs nur mit `https` oder mit `http` auf Loopback an; sonst 400 mit einem Grund als Text. Was ams.identity
-    ablehnt, ist nicht bekannt (E14); die Regel dient dem Test eines 400 mit Grund.
+    403, ein unbekanntes Deployment oder ein unbekannter Client 404. Deployments und Clients führt er unter
+    `rsgo:<name>` und `rsgo:<name>:web`; die kodierte Kennung (`%3A`) kommt im Routenwert schon dekodiert an (ASP.NET
+    Core; auf .NET 9 mit einem Probeprogramm außerhalb des Repos nachgeprüft).
+  - Der `PUT` verlangt `Content-Type: application/json` (sonst 415) und liest den Rumpf mit System.Text.Json, das der
+    Test-Aussteller schon nutzt (`JsonDocument.Parse` für das Manifest der Kopplung, `Program.cs:404`); die Antworten
+    gehen mit `Results.Json` wie die JSON-Antworten des Issuers (Discovery und Token, `UserInfoIssuer.cs:31`, `:178`).
+    Ein Paketverweis kommt nicht dazu. Er prüft die Form aus E13 in der Schreibweise der Bibliothek, ordinal
+    verglichen: Dienst `web`, `type` `Server`, `browserFlow` `Code`, mindestens eine Redirect-URI und der Scope `openid`
+    (Marcus, 03.12.2026; `/authorize` verlangt `openid` schon, `UserInfoIssuer.cs:92-96`). Redirect-URIs nimmt er nur
+    mit `https` oder mit `http` auf Loopback an. Sonst 400 mit einem Grund als Text. Was ams.identity ablehnt, ist nicht
+    bekannt (E14); die Regeln dienen dem Test eines 400 mit Grund und machen sichtbar, wenn die Art anders schreibt.
   - Er legt den Client `rsgo:<name>:web` in `ProviderState.Clients` (`TestIdentityProviderModel.cs:164`) neu an; damit
     gilt er für `/authorize` und `/token` dieses Issuers (`UserInfoIssuer.cs:79-86`, `:146-150`), ein Widerruf ist
     aufgehoben. Ein neues Secret gibt es beim ersten `PUT` und mit `forceNewSecrets=true`, sonst bleibt das alte.
@@ -407,8 +436,13 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
      `RSGO_LIVE_AMS_IDENTITY_PROBE_BASE_URL` (eine Basis-Adresse, die ams.identity ablehnen sollte, etwa `http://` ohne
      Loopback) registriert ein eigener Fall unter `<name>-probe` und schreibt Kennung, Status und Grund ins
      Testprotokoll; er verlangt nur eine Meldung statt einer unbehandelten Ausnahme. So zeigt Stufe 2, ob ams.identity
-     eine abgelehnte Redirect-URI eigens beantwortet (E14). Nimmt ams.identity die Adresse an, bleibt
-     `rsgo:<name>-probe` dort stehen.
+     eine abgelehnte Redirect-URI eigens beantwortet (E14). Danach löscht der Fall `rsgo:<name>-probe` wieder, damit
+     auf dem Mandanten nichts stehen bleibt (Marcus, 03.12.2026): `DELETE {tenant}/api/v5/deployments/rsgo%3A<name>-probe`
+     mit einem Token aus V1 mit demselben Konto, auch wenn der Fall vorher scheitert. 404 heißt, ams.identity hat nichts
+     angelegt; jede andere Antwort außer 2xx lässt den Fall scheitern, damit ein Rest auffällt. Den Helfer dafür
+     (Token-Endpunkt aus der Discovery, Passwort-Grant, `DELETE`) hat nur der Testcode, mit einem eigenen `HttpClient`
+     ohne Weiterleitung wie in Stufe 2 (`AmsIdentityLiveTests.cs:124-125`), weil auch hier das Passwort mitgeht; die Art
+     und `AmsIdentityManagementClient` löschen nichts (E23).
   3. `e2e/live-ams-identity.spec.ts`: mit den Kontovariablen „Register automatically“ mit dem Vorschlag des Schritts
      (`localhost-<Port>`); Stufe 2 nutzt einen anderen Namen, weil ihre Redirect-URI eine andere ist und derselbe Name
      sonst „Name schon vergeben“ ergäbe (E12). Ohne Kontovariablen wie heute über „Enter client ID and secret instead“.
@@ -417,7 +451,8 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
      `RSGO_LIVE_AMS_IDENTITY_CONSENT_SELECTOR` gesetzt ist (`live-ams-identity.spec.ts:86-90`). Ohne Aufzeichnung wie
      bisher.
 - **E22 – Dokumentation.** Website (de/en): „Sign In with ams.identity“ neu (Vorlage eingebaut, Recht
-  `ManageDeployments`, was bei ams.identity entsteht: das Deployment `rsgo:<name>` mit dem Client `rsgo:<name>:web`;
+  `ManageDeployments`, was bei ams.identity entsteht: das Deployment `rsgo:<name>` mit dem Client `rsgo:<name>:web` und
+  den Scopes `openid`, `profile` und `email`;
   Ausweg von Hand; Reconnect und dass er Ergänzungen am Deployment ersetzt; alte Einbindung entfernen); „Identity
   Provider Templates“ (Tabelle der eingebauten Vorlagen, Art `ams-identity` und Interaktion `credentials`, Abschnitt
   Beispielvorlagen entfällt); „Single Sign-On“ (Verweis). Repo: `docs/Architecture/Identity-Provider-Templates.md`
@@ -429,7 +464,8 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   `-06-reconnect.png`.
 - **E23 – Offene Fragen der Spezifikation, nach ihrem Vorschlag entschieden.** Ersteinrichtung: eigenes Vorhaben; die
   Art hängt nur am `RegistrationContext` und nicht am Einrichtungslauf, der Wizard kann sie später nutzen. Aufräumen beim
-  Anbieter: nein, wie bei WYSCH; die Bestätigung beim Entfernen sagt es (E17).
+  Anbieter: nein, wie bei WYSCH; die Bestätigung beim Entfernen sagt es (E17). Den `DELETE` der
+  Verwaltungsschnittstelle (Marcus, 03.12.2026) nutzt nur der Testcode von Stufe 2 nach der Probe (E21), nie die Art.
 
 ## 5. Oberflächen
 
@@ -474,9 +510,10 @@ Schlüssel-Symbol jeder Vorlage ohne eigenes Symbol (Entwurf, „Von Marcus ents
    `SsoErrorDto`); `OidcEndpoints.cs` (`OidcSignInFailures` mit `ObtainsCredentials`).
 4. **Art `ams-identity`:** `AmsIdentityRegistrationMethod.cs` mit `AmsIdentityManagementClient` (E9 bis E14); in
    `ReadyStackGo.Infrastructure.Security/DependencyInjection.cs` die Art und der benannte Client `OidcRegistration` ohne
-   Weiterleitung (E13); Paketverweis YamlDotNet in `ReadyStackGo.Infrastructure.Security.csproj`.
+   Weiterleitung (E13); `TryParse` und `Str` aus `PairingRegistrationMethod` in eine gemeinsame interne Hilfsklasse
+   (E13).
 5. **Test-Aussteller:** Passwort-Grant am Token-Endpunkt, Verwaltungsschnittstelle unter `/identity/main/api/v5`,
-   Konten, fremdes Deployment, Steuerung, Paketverweis YamlDotNet (E19).
+   Konten, fremdes Deployment, Steuerung (E19).
 6. **Vorlage:** `git mv` nach `BuiltIn/ams-identity/` mit den Änderungen (E15); `examples/identity-provider-templates/`
    löschen; Verweise nachziehen: `UnitTests.csproj:28-31`, `IntegrationTests.csproj:43-46`, `ExampleTemplates.cs`
    entfällt, `docker-compose.sso-e2e.yml:33`, `docker-compose.live-sso.yml:22`, `scripts/sso-e2e.sh:21` und `:28-32`,
@@ -493,14 +530,14 @@ Schlüssel-Symbol jeder Vorlage ohne eigenes Symbol (Entwurf, „Von Marcus ents
 
 | Ebene | Wo | Was |
 |---|---|---|
-| Unit | `AmsIdentityRegistrationMethodTests` (neu), mit `FakeHttpHandler` und `FakeHttpClientFactory` (`FakeOidcProvider.cs:27-67`) | Felder (Reihenfolge, geheim, Pflicht, `NamesRegistration`); Vorschlag (https ohne Port, http mit Port, IPv6, `localhost:5000`, Host über 60 Zeichen, keine Basis-Adresse); Namensregeln (leer, 61 Zeichen, Großbuchstabe, `:`, Leerzeichen, Umlaut ungültig; 60 Zeichen und `-` am Anfang gültig); `{tenant}` aus der Adresse, auch mit `/` am Ende; Adresse ohne `/oidc` und Token-Endpunkt an anderem Host → `registration_failed` ohne V1; V1 als Formular (`grant_type=password`, `client_id=ams.identity:cli`, kein `scope`, kein Secret); V2 bis V4 mit Bearer an die Adressen aus E13, Kennungen mit `:` wörtlich; neu (V2: 404) → `PUT` ohne `forceNewSecrets` mit dem Rumpf aus E13 (im Test mit YamlDotNet gelesen, `Content-Type: application/x-yaml`), dann Secret lesen; eigene über die Redirect-URI (absolut, relativ zu `homeUrl`) und eigene aus derselben Sitzung → `PUT` mit `forceNewSecrets=true`; fremde (andere Redirect-URI, kein Dienst `web`, Redirect-URI nur bei einem anderen Dienst) → `registration_name_taken` ohne `PUT`; Client-ID `rsgo:<name>:web`; jeder Fall aus E14 (`invalid_grant` mit 400 und mit 401, 401 ohne `error`, `invalid_client` und `unauthorized_client` ohne `error_description` in der Meldung, 403 bei V2, beim `PUT` und beim Secret, 400 beim `PUT` mit Grund, Grund mit Eingabewert entfällt, Grund über 200 Zeichen gekürzt, 3xx ohne weitere Anfrage, 401 bei V2, 404 beim `PUT`, 409, 500, 503, Netzfehler, Zeitüberschreitung, kein JSON, kein `access_token`, Secret kein JSON-String oder leer, Antwort von V2 nicht lesbar und dann kein `PUT`); Abbruch bleibt Abbruch; Client `OidcRegistration` für V1 bis V4 (`RequestedNames`, `FakeOidcProvider.cs:60`); jede Anfrage an Schema, Host und Port der Adresse; Passwort nur im Formular von V1, in keiner Adresse und keiner anderen Anfrage; keine Eingabe in Ausnahmetext, `ToString()` von Kontext und Eingaben oder Protokoll (erfassender Logger). `RecordedRequest` (`FakeOidcProvider.cs:13`) bekommt den Content-Type |
+| Unit | `AmsIdentityRegistrationMethodTests` (neu), mit `FakeHttpHandler` und `FakeHttpClientFactory` (`FakeOidcProvider.cs:27-67`) | Felder (Reihenfolge, geheim, Pflicht, `NamesRegistration`); Vorschlag (https ohne Port, http mit Port, IPv6, `localhost:5000`, Host über 60 Zeichen, keine Basis-Adresse); Namensregeln (leer, 61 Zeichen, Großbuchstabe, `:`, Leerzeichen, Umlaut ungültig; 60 Zeichen und `-` am Anfang gültig); `{tenant}` aus der Adresse, auch mit `/` am Ende; Adresse ohne `/oidc` und Token-Endpunkt an anderem Host → `registration_failed` ohne V1; V1 als Formular (`grant_type=password`, `client_id=ams.identity:cli`, kein `scope`, kein Secret); V2 bis V4 mit Bearer an die Adressen aus E13, Kennungen kodiert (`rsgo%3A<name>`, `rsgo%3A<name>%3Aweb`; die Routen des `FakeHttpHandler` vergleichen `GetLeftPart(UriPartial.Path)` ordinal, `FakeOidcProvider.cs:29`, `:51`, und dort bleibt `%3A` stehen, auf .NET 9 mit dem Probeprogramm aus E19 nachgeprüft; eine Anfrage mit `:` fände ihre Route nicht); neu (V2: 404) → `PUT` ohne `forceNewSecrets` mit dem Rumpf aus E13 (im Test als JSON gelesen: Medientyp `application/json`, Namen in camelCase, Werte genau `Server`, `Code`, `None`, `Implicit`, Scopes `openid`, `profile` und `email`, `homeUrl` und Redirect-URI absolut), dann Secret lesen; eigene über die Redirect-URI (absolut, relativ zu `homeUrl`, genauer Eintrag neben einem mit Platzhalter `*`) und eigene aus derselben Sitzung → `PUT` mit `forceNewSecrets=true`; fremde (andere Redirect-URI, kein Dienst `web`, Redirect-URI nur bei einem anderen Dienst, nur ein Eintrag mit Platzhalter `*`, der sie abdeckt) → `registration_name_taken` ohne `PUT`; Client-ID `rsgo:<name>:web`; jeder Fall aus E14 (`invalid_grant` mit 400 und mit 401, 401 ohne `error`, `invalid_client` und `unauthorized_client` ohne `error_description` in der Meldung, 403 bei V2, beim `PUT` und beim Secret, 400 beim `PUT` mit Grund, Grund mit Eingabewert entfällt, Grund über 200 Zeichen gekürzt, 3xx ohne weitere Anfrage, 401 bei V2, 404 beim `PUT`, 409, 500, 503, Netzfehler, Zeitüberschreitung, kein JSON, kein `access_token`, Secret kein JSON-String oder leer, Antwort von V2 nicht lesbar und dann kein `PUT`); Abbruch bleibt Abbruch; Client `OidcRegistration` für V1 bis V4 (`RequestedNames`, `FakeOidcProvider.cs:60`); jede Anfrage an Schema, Host und Port der Adresse; Passwort nur im Formular von V1, in keiner Adresse und keiner anderen Anfrage; keine Eingabe in Ausnahmetext, `ToString()` von Kontext und Eingaben oder Protokoll (erfassender Logger). `RecordedRequest` (`FakeOidcProvider.cs:13`) bekommt den Medientyp des Inhalts |
 | Unit | `IdentityProviderTemplateCatalogTests` | eingebaut sind `wysch`, `ams-identity`, `generic-oidc` in dieser Reihenfolge (heute `:117-123`); Felder der eingebauten `ams-identity`; mit `Enabled` ausblendbar; Datei im Verzeichnis liest sich wie eingebaut (Theorie `:342-345` um `ams-identity`); eine Verzeichnis-Vorlage `ams-identity` mit `manual` ersetzt die eingebaute; ohne registrierte Art wird die Vorlage übersprungen. Die Region der Beispielvorlagen (`:413-484`) entfällt |
 | Unit | `OidcSettingsServiceTests`, Hilfsfunktion, `RegistrationInputValues` | `registeredAs` gespeichert, fehlend null, bleibt beim Ändern; `ObtainsCredentials` für `manual`, `pairing`, `ams-identity` und eine unbekannte Art; `ToString()` ohne Werte |
 | Unit (Web) | `setupSteps.test.ts`, neu `credentialsForm.test.ts` | sechs Schritte für `credentials`; `canContinue` je Modus; Knopf gesperrt bei leerem Pflichtfeld; nach `credentials_rejected` geheime Felder leer, sonst Eingaben behalten; Felder im Fehlerzustand aus `inputErrors` |
 | Komponente | `CredentialsRegistrationIntegrationTests` (neu), gegen den Test-Aussteller | Katalog über die API (`interaction` `credentials`, kein Symbol), Sitzung mit `registrationForm` und Vorschlag; Registrierung → Prüfungen → Test-Anmeldung → Speichern eingeschaltet → Anmeldung über die Challenge; jeder Fehler mit Kennung, Status, Titel und Feldtexten, danach gelingt ein zweiter Versuch, darunter `not_permitted` mit `victor.viewer` und `registration_failed` mit dem Grund eines 400 (Basis-Adresse `http://` ohne Loopback); Name vergeben ändert beim Test-Aussteller nichts; ohne bestandene Discovery kein Aufruf von V1; zwei gleichzeitige Aufrufe → einer 409; zurück zu „This installation“ mit anderer Adresse → Zugangsdaten verworfen, neue Registrierung erneuert die eigene; Ausweg von Hand beim Anlegen → `registration: manual`; `inputs` und `clientId` zugleich → 400; kein Status 401 oder 403. **Geheimnisse:** nach allen Fällen weder Kontoname noch Passwort in `rsgo.oidc.json`, in einer Antwort, in der serialisierten Sitzung oder im Protokoll (erfassender Logger-Provider, neu in `SsoTestContext`, `:250-263`) |
 | Komponente | dieselbe Klasse, „Reconnect“ | Widerruf → Anmeldung scheitert → `reconnectNeeded`; ein anderer Name aus dem Browser zählt nicht; dieselbe Registrierung erneuert (Client-ID gleich), sofort übernommen, `reconnectNeeded` weg, Anmeldung geht; als einziger Anmeldeweg erst nach der Test-Anmeldung; anderswo geändert → nicht übernommen; ausgeschalteter Provider übernimmt, Einschalten braucht die Test-Anmeldung; Ausweg von Hand → nach der Test-Anmeldung `registration: manual`, kein `registeredAs`, `registeredAutomatically` false |
 | Komponente | `AmsIdentityTemplateIntegrationTests` | mit der eingebauten Vorlage statt der Kopie (`:38-56`); Einrichtung über den Ausweg von Hand; ein Provider aus der Beispielvorlage (`template: ams-identity`, `registration: manual` in `rsgo.oidc.json`) bleibt bearbeitbar, ohne „Reconnect“, und meldet an; der Wizard bietet die Vorlage nicht an |
-| Komponente | `UserInfoIssuerTests` | Passwort-Grant für `ams.identity:cli` (richtig; falscher Name oder falsches Passwort `invalid_grant`), andere Clients und der Code-Flow wie heute; Verwaltungsschnittstelle ohne Token 401, mit `victor.viewer` 403, unbekannt 404; `PUT` mit falschem Rumpf oder mit `http`-Redirect-URI ohne Loopback 400 mit Grund; der Client aus dem `PUT` meldet an; `forceNewSecrets=true` ersetzt das Secret, das alte gilt nicht mehr, ein Widerruf ist aufgehoben; ohne den Schalter bleibt das Secret; das fremde Deployment ist vorhanden |
+| Komponente | `UserInfoIssuerTests` | Passwort-Grant für `ams.identity:cli` (richtig; falscher Name oder falsches Passwort `invalid_grant`), andere Clients und der Code-Flow wie heute; Verwaltungsschnittstelle ohne Token 401, mit `victor.viewer` 403, unbekannt 404; `PUT` mit falschem Rumpf (kein JSON, `server` statt `Server`, ohne Scope `openid`) oder mit `http`-Redirect-URI ohne Loopback 400 mit Grund, mit anderem Content-Type 415; der Client aus dem `PUT` meldet an; `forceNewSecrets=true` ersetzt das Secret, das alte gilt nicht mehr, ein Widerruf ist aufgehoben; ohne den Schalter bleibt das Secret; das fremde Deployment ist vorhanden |
 | Komponente | `SsoSetupIntegrationTests`, `WizardSsoIntegrationTests` | unverändert grün: WYSCH mit „Reconnect“ und Übernahme, `isPaired` |
 | Browser | `e2e/sso-ams-identity.spec.ts` | E20 |
 | Echt | `AmsIdentityLiveTests`, `e2e/live-ams-identity.spec.ts` | E21, übersprungen ohne Variablen |
@@ -527,18 +564,17 @@ Sitzung bei Marcus.
 
 - **Nicht nachgelesen: die Verwaltungsschnittstelle von ams.identity.** Die Aufrufe in E13, die Regel für die
   Deployment-ID (E10), die Client-ID (E11) und das Recht `ManageDeployments` stammen aus der Antwort von Marcus
-  (02.12.2026: Client-Bibliothek der API v5, nur lesende Prüfung gegen einen Mandanten), nicht aus dem Repo. V1 mit einem
-  Passwort und der `PUT` sind gegen ein echtes ams.identity noch nicht gelaufen. Annahme: Sie verhalten sich wie
-  beschrieben. Stufe 1 von E21 belegt V1 ohne Konto, Stufe 2 den Rest.
+  (02.12.2026: Client-Bibliothek der API v5, nur lesende Prüfung gegen einen Mandanten), ebenso seine Berichtigung
+  (03.12.2026: Rumpf als JSON mit der Schreibweise der Werte, Scope `openid`, Kennungen über `Uri.EscapeDataString`,
+  Einträge mit Platzhalter `*`, `DELETE`), nicht aus dem Repo. V1 mit einem Passwort, der `PUT` mit JSON und der
+  `DELETE` sind gegen ein echtes ams.identity noch nicht gelaufen. Annahme: Sie verhalten sich wie beschrieben. Stufe 1
+  von E21 belegt V1 ohne Konto, Stufe 2 den Rest.
 - **Nicht nachgelesen:** ob ams.identity bei der Anmeldung eine Zustimmungsseite zeigt (Marcus: offen). Annahme: nein.
   Zeigt es eine, sieht sie der Admin bei der Test-Anmeldung und jeder Benutzer bei seiner ersten Anmeldung; Stufe 3
   bedient sie mit `RSGO_LIVE_AMS_IDENTITY_CONSENT_SELECTOR` (`live-ams-identity.spec.ts:86-90`), die Anleitung nennt sie.
-- **Nicht nachgelesen:** ob die Scopes `explicit` statt `implicit` brauchen (Marcus: offen). Annahme: `implicit`, wie
+- **Nicht nachgelesen:** ob die Scopes `Explicit` statt `Implicit` brauchen (Marcus: offen). Annahme: `Implicit`, wie
   beim Client eines anderen Produkts auf einem Mandanten. Fehlt danach die E-Mail-Adresse, meldet die Test-Anmeldung
   „The provider sends no email address“ (`SsoSetupSessions.cs:110-115`); die Korrektur ist eine Zeile im Rumpf (E13).
-- **Nicht nachgelesen:** ob ams.identity die Kennungen mit `:` in der Adresse wörtlich oder kodiert erwartet (E13).
-  Annahme: wörtlich, wie RFC 3986 es erlaubt. Stufe 2 zeigt es, denn ihr zweiter Lauf muss die eigene Registrierung
-  finden.
 - **Nicht nachgelesen:** wie ams.identity einen relativen Eintrag in `browserFlowLoginRedirectUris` auflöst (E12).
   Annahme: an `homeUrl` angehängt. Die Art schreibt immer absolute Einträge; ein anders aufgelöster führt zu „Name schon
   vergeben“, nie zum Überschreiben.
@@ -568,8 +604,8 @@ Sitzung bei Marcus.
 
 ## 10. Offene Fragen
 
-Die frühere Frage 1 (Aufrufe der Verwaltungsschnittstelle, Adresse, Recht) hat Marcus am 02.12.2026 beantwortet; die
-Antwort steht in E10 bis E14, E19, E21 und unter „Risiken“.
+Die frühere Frage 1 (Aufrufe der Verwaltungsschnittstelle, Adresse, Recht) hat Marcus am 02.12.2026 beantwortet und am
+03.12.2026 berichtigt; die Antwort steht in E10 bis E14, E19, E21 bis E23 und unter „Risiken“.
 
 1. **Verwaltungs-Client statt Konto** (offene Frage der Spezifikation): Vorschlag, nicht in diesem Vorhaben. Die
    Interaktion `Credentials` trägt ihn später als weitere Eingaben oder eigene Art, ohne Einrichtungslauf und Oberfläche
