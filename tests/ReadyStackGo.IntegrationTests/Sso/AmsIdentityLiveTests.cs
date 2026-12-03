@@ -2,8 +2,10 @@ using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using ReadyStackGo.Application.Services.IdentityProviders;
 using ReadyStackGo.Application.Services.Oidc;
+using ReadyStackGo.Infrastructure.Security.IdentityProviders;
 
 namespace ReadyStackGo.IntegrationTests.Sso;
 
@@ -133,6 +135,47 @@ public class AmsIdentityLiveTests
             next.ToString().Should().NotStartWith(redirectUri,
                 "a return to ReadyStackGo without a sign-in carries an error (for example an unregistered scope)");
         }
+    }
+
+    /// <summary>
+    /// Stage 1 of the registration with credentials, without an account: the token endpoint of
+    /// the tenant accepts the password grant for ams.identity:cli and rejects an invented account
+    /// as "credentials rejected" (not "unreachable" or "registration failed"), and the management
+    /// API exists under the tenant address (401 without a token).
+    /// </summary>
+    [SkippableFact]
+    public async Task Stage1_TheRegistration_RejectsAnInventedAccount_AndTheManagementApiExists()
+    {
+        var authority = Variable(AuthorityVariable);
+        Skip.If(authority == null, $"Set {AuthorityVariable} to the OpenID Connect address of an ams.identity tenant.");
+
+        var method = new AmsIdentityRegistrationMethod(
+            new AmsIdentityManagementClient(new RealHttpClientFactory(), NullLogger<AmsIdentityManagementClient>.Instance),
+            NullLogger<AmsIdentityRegistrationMethod>.Instance);
+        var context = new RegistrationContext(authority!, ProviderName, "ReadyStackGo (live test)", "http://localhost:5000",
+            "http://localhost:5000/api/auth/oidc/ams-identity/callback", "http://localhost:5000/api/sso/registration/callback", "state",
+            new RegistrationInputValues(new Dictionary<string, string>
+            {
+                ["username"] = $"rsgo-live-probe-{Guid.NewGuid():N}",
+                ["password"] = Guid.NewGuid().ToString("N"),
+                ["registrationName"] = "rsgo-live-probe"
+            }));
+
+        var act = () => method.StartAsync(context, CancellationToken.None);
+
+        var rejected = (await act.Should().ThrowAsync<ClientRegistrationException>()).Which;
+        rejected.Code.Should().Be(ClientRegistrationErrors.CredentialsRejected, rejected.Message);
+
+        var tenant = AmsIdentityManagementClient.TenantAddress(authority!)!;
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
+        using var response = await http.GetAsync($"{tenant}/api/v5/deployments/{Uri.EscapeDataString("rsgo:rsgo-live-probe")}");
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized, "the management API answers without a token, so it exists at the tenant address");
+    }
+
+    private sealed class RealHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) =>
+            new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
     }
 
     private static async Task<SsoTestContext> StartAsync()

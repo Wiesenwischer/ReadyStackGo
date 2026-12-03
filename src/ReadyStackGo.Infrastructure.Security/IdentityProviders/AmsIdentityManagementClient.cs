@@ -128,7 +128,11 @@ public class AmsIdentityManagementClient
             return token;
         }
 
-        if (error == "invalid_grant" || (response.StatusCode == HttpStatusCode.Unauthorized && string.IsNullOrEmpty(error)))
+        // ams.identity answers an unknown account with invalid_request ("The specified username does
+        // not exist.", seen at a tenant on 03.12.2026) and a wrong password with invalid_grant. The
+        // request itself is checked before it is sent, so both mean the account was rejected.
+        if (error is "invalid_grant" or "invalid_request" ||
+            (response.StatusCode == HttpStatusCode.Unauthorized && string.IsNullOrEmpty(error)))
         {
             throw new ClientRegistrationException(ClientRegistrationErrors.CredentialsRejected,
                 "Nothing was registered. Check both and try again.",
@@ -220,9 +224,18 @@ public class AmsIdentityManagementClient
         using var response = await SendAsync(authority, () => Authorized(HttpMethod.Get, url, accessToken), ct);
         ThrowForManagementStatus(response);
 
-        var json = await response.Content.ReadAsStringAsync(ct);
-        using var doc = TryParse(json);
-        var secret = doc?.RootElement is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+        var body = await response.Content.ReadAsStringAsync(ct);
+        string? secret;
+        if (string.Equals(response.Content.Headers.ContentType?.MediaType, "text/plain", StringComparison.OrdinalIgnoreCase))
+        {
+            // The API may answer a string result as plain text.
+            secret = body.Trim();
+        }
+        else
+        {
+            using var doc = TryParse(body);
+            secret = doc?.RootElement is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+        }
         if (string.IsNullOrEmpty(secret))
         {
             throw Failed("ams.identity returned no client secret.", Unexpected((int)response.StatusCode));
@@ -298,6 +311,8 @@ public class AmsIdentityManagementClient
     {
         var request = new HttpRequestMessage(method, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        // The API offers several formats; without Accept a string result may come as plain text.
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return request;
     }
 

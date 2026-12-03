@@ -428,6 +428,8 @@ public class AmsIdentityRegistrationMethodTests
     [InlineData(HttpStatusCode.BadRequest, """{"error":"invalid_grant","error_description":"bad credentials for alex.admin"}""")]
     [InlineData(HttpStatusCode.Unauthorized, """{"error":"invalid_grant"}""")]
     [InlineData(HttpStatusCode.Unauthorized, "")]
+    // An unknown account, as a real tenant answers it.
+    [InlineData(HttpStatusCode.BadRequest, """{"error":"invalid_request","error_description":"The specified username does not exist."}""")]
     public async Task Start_RejectedCredentials_IsCredentialsRejected(HttpStatusCode status, string body)
     {
         _http.Map(TokenEndpoint, _ => FakeHttpHandler.Json(body, status));
@@ -615,9 +617,43 @@ public class AmsIdentityRegistrationMethodTests
     [InlineData("")]
     public async Task Start_SecretNotAJsonString_IsRegistrationFailed(string body)
     {
-        _http.Map(SecretUrl, _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+        _http.Map(SecretUrl, _ => FakeHttpHandler.Json(body));
 
         (await FailAsync()).Code.Should().Be(ClientRegistrationErrors.RegistrationFailed);
+    }
+
+    [Fact]
+    public async Task Start_SecretAsPlainText_IsTakenAsIs()
+    {
+        _http.Map(SecretUrl, _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Secret + Environment.NewLine) });
+
+        var start = await _method.StartAsync(Context(), CancellationToken.None);
+
+        start.Client!.ClientSecret.Should().Be(Secret);
+    }
+
+    [Fact]
+    public async Task Start_EmptyPlainTextSecret_IsRegistrationFailed()
+    {
+        _http.Map(SecretUrl, _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("  ") });
+
+        (await FailAsync()).Code.Should().Be(ClientRegistrationErrors.RegistrationFailed);
+    }
+
+    [Fact]
+    public async Task Start_RegisterAnswers201_IsSuccess()
+    {
+        _http.Map(RegisterUrl, _ => new HttpResponseMessage(HttpStatusCode.Created));
+
+        (await _method.StartAsync(Context(), CancellationToken.None)).Client!.ClientSecret.Should().Be(Secret);
+    }
+
+    [Fact]
+    public async Task Start_ManagementCalls_AskForJson()
+    {
+        await _method.StartAsync(Context(), CancellationToken.None);
+
+        _http.Requests.Where(r => r.Uri.AbsolutePath.Contains("/api/v5/")).Should().OnlyContain(r => r.Accept == "application/json");
     }
 
     [Fact]

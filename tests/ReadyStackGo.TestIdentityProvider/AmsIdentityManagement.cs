@@ -90,12 +90,16 @@ internal static partial class AmsIdentityManagement
             return Program.OAuthError("unauthorized_client", "The password grant is allowed for ams.identity:cli only.");
         }
 
+        // Like ams.identity: an unknown account is invalid_request, a wrong password invalid_grant.
         var account = ManagementAccounts.All.FirstOrDefault(a =>
-            string.Equals(a.Username, form["username"].ToString(), StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(a.Password, form["password"].ToString(), StringComparison.Ordinal));
+            string.Equals(a.Username, form["username"].ToString(), StringComparison.OrdinalIgnoreCase));
         if (account == null)
         {
-            return Program.OAuthError("invalid_grant", "The user name or password is incorrect.");
+            return Program.OAuthError("invalid_request", "The specified username does not exist.");
+        }
+        if (!string.Equals(account.Password, form["password"].ToString(), StringComparison.Ordinal))
+        {
+            return Program.OAuthError("invalid_grant", "The specified username/password couple is invalid.");
         }
 
         var token = ProviderState.NewToken();

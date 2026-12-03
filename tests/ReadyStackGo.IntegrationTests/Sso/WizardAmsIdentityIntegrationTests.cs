@@ -218,6 +218,18 @@ public class WizardAmsIdentityIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task UnknownAccount_IsCredentialsRejected_LikeAWrongPassword()
+    {
+        var ctx = await StartAsync();
+
+        var error = await Expect(ctx.Browser.PostJsonAsync("/api/wizard/sso/start", StartRequest(username: "nobody.here")),
+            HttpStatusCode.UnprocessableEntity);
+
+        error.GetProperty("code").GetString().Should().Be("credentials_rejected");
+        error.GetProperty("message").GetString().Should().NotContain("nobody.here");
+    }
+
+    [Fact]
     public async Task AccountWithoutTheRight_IsNotPermitted_Never403()
     {
         var ctx = await StartAsync();
