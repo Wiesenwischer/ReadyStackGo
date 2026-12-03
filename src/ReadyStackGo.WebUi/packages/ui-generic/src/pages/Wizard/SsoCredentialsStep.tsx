@@ -16,7 +16,7 @@ import {
   whatHappensLines,
   withoutSecrets,
   type CredentialsError,
-} from './credentialsForm';
+} from '../../components/sso/credentialsForm';
 
 // The wizard path of a template with entered credentials, e.g. ams.identity (design frames
 // 791:10511, 791:10624, 791:10752 in docs/specs/registrierung-mit-zugangsdaten/entwurf).

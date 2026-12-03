@@ -6,7 +6,7 @@ import SmtpStep from './SmtpStep';
 import SignInMethodStep from './SignInMethodStep';
 import { SsoAddressStep, SsoErrorCard, SsoSignedInCard, SsoWaitingCard } from './SsoAdminStep';
 import { SsoCredentialsStep } from './SsoCredentialsStep';
-import type { CredentialsError } from './credentialsForm';
+import type { CredentialsError } from '../../components/sso/credentialsForm';
 import {
   BUILT_IN,
   currentStepIndex,

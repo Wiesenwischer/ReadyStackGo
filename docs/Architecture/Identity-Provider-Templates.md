@@ -87,8 +87,11 @@ Weitere Arten (andere Kopplung, RFC 7591) kommen per DI dazu, ohne Einrichtungsl
 eingegebenen Adresse, Registrierung vom Server, Provider ausgeschaltet speichern, Lauf `Registered`, Antwort
 `signIn: true`; danach Anmeldung wie beim Koppeln. Eine gescheiterte Registrierung hinterlässt keinen Lauf.
 `GET /api/wizard/sso/registration-form` liefert die Eingaben mit dem Vorschlag für eine Adresse. „Try again“ meldet
-bei `Credentials` nur neu an. Unter Settings registriert der Schritt „Register“ mit `inputs` (oder speichert bei
-Client-ID und Secret einen von Hand registrierten Provider, `registration: manual`).
+bei `Credentials` nur neu an. Unter Settings zeigt der Schritt „Register“ bei `Credentials` die Eingaben der Art
+(`CredentialsRegisterStep`) und registriert mit `inputs` vom Server (vorher die Discovery, falls sie nicht bestanden
+ist; ein zweiter Aufruf derselben Sitzung während einer laufenden Registrierung antwortet 409); „Enter client ID and
+secret instead“ speichert einen von Hand registrierten Provider (`registration: manual`, Vorlage bleibt).
+„Reconnect“ mit Zugangsdaten auf der Seite eines Providers ist noch nicht gebaut.
 
 ## Ablauf und Zustand
 

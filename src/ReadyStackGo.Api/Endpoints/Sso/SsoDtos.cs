@@ -184,6 +184,15 @@ public class SetupSessionDto
     public DateTime? PairedAt { get; set; }
     public string? PairedBy { get; set; }
 
+    /// <summary>Name of the registration at the provider (registration with credentials).</summary>
+    public string? RegisteredAs { get; set; }
+
+    /// <summary>Client ID and secret were entered by hand for a kind with credentials.</summary>
+    public bool ManualFallback { get; set; }
+
+    /// <summary>Inputs and texts of a kind with entered credentials; null for other kinds.</summary>
+    public RegistrationFormDto? RegistrationForm { get; set; }
+
     /// <summary>Credentials were obtained by a registration in this session.</summary>
     public bool RegisteredInSession { get; set; }
 

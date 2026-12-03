@@ -1,6 +1,6 @@
 ---
 title: Sign In with ams.identity
-description: Use ams.identity, an OpenID Connect identity provider, to sign in to ReadyStackGo. In the setup wizard ReadyStackGo registers itself with an account that may manage deployments; under Settings you can add a client you registered yourself.
+description: Use ams.identity, an OpenID Connect identity provider, to sign in to ReadyStackGo. ReadyStackGo registers itself with an account that may manage deployments, in the setup wizard or under Settings; a client registered by hand works as well.
 ---
 
 **ams.identity** is an OpenID Connect identity provider. ReadyStackGo signs users in through it with the built-in template **ams.identity**. Everything general works as described under [Single Sign-On](/en/docs/configuration/single-sign-on/): who may sign in, the protection against locking yourself out and the emergency access.
@@ -8,12 +8,12 @@ description: Use ams.identity, an OpenID Connect identity provider, to sign in t
 There are two ways to connect it:
 
 - **In the setup wizard**, on a fresh installation: you enter an ams.identity account that may manage deployments once, and ReadyStackGo registers itself at your tenant. Nobody types a client ID or secret. The account you then sign in with becomes the first administrator.
-- **Under Settings → Single Sign-On**, at any time: you enter the client ID and secret of a client that someone registered at ams.identity.
+- **Under Settings → Single Sign-On**, at any time: the same registration with an account, or the client ID and secret of a client that someone registered at ams.identity.
 
 ## What you need
 
 - The **OpenID Connect address of your tenant**. It has the form `https://<host>/identity/<tenant>/oidc`.
-- For the setup wizard: an ams.identity account with the right **ManageDeployments**. ReadyStackGo uses account name and password once for the registration and never stores them.
+- An ams.identity account with the right **ManageDeployments**, or a client someone registered for you. ReadyStackGo uses account name and password once for the registration and never stores them.
 - The ReadyStackGo container must **reach** that address and **trust its certificate**.
 - Users with a **confirmed email address** at ams.identity. Roles are assigned in ReadyStackGo, never taken from the provider.
 
@@ -49,7 +49,9 @@ Enter the OpenID Connect address of your tenant; ReadyStackGo reads the discover
 
 ![Provider address of an ams.identity tenant](/images/docs/sso-ams-identity-02-address.png)
 
-The step **This installation** shows the **redirect URI**. Register a client for ReadyStackGo at ams.identity with these properties, then enter its **client ID** and **client secret** in the step **Register**:
+In the step **Register**, enter **account name** and **password** of an account that may manage deployments, check the **registration name** and choose **Register automatically**. ReadyStackGo registers itself at your tenant and shows **Registered as rsgo:<registration name>:web**; the messages are the same as in the setup wizard.
+
+Without such an account, choose **Enter client ID and secret instead**. The step **This installation** showed the **redirect URI**; someone who may register clients at ams.identity creates a client for ReadyStackGo with these properties, and you enter its **client ID** and **client secret**. The provider is then a manually registered one:
 
 | Property | Value |
 |----------|-------|

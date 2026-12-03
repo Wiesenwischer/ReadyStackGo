@@ -10,8 +10,9 @@ using ReadyStackGo.Infrastructure.Security.IdentityProviders;
 namespace ReadyStackGo.IntegrationTests.Sso;
 
 /// <summary>
-/// The example template "ams.identity" against a real ams.identity. Skipped unless the address
-/// of a tenant is given; never part of a CI run. Two stages, none of them needs a user:
+/// The built-in template "ams.identity" against a real ams.identity. Skipped unless the address
+/// of a tenant is given; never part of a CI run. Two stages, none of them needs a user (stage 1
+/// also checks the registration with credentials with an invented account):
 /// <list type="number">
 /// <item><c>RSGO_LIVE_AMS_IDENTITY_AUTHORITY</c> (e.g. https://host/identity/tenant/oidc): the
 /// discovery fits the template (issuer, endpoints, a UserInfo endpoint, no forced PAR) and

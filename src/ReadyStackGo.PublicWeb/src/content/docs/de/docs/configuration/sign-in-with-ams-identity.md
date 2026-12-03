@@ -1,6 +1,6 @@
 ---
 title: Anmeldung mit ams.identity
-description: ams.identity, einen OpenID-Connect-Identity-Provider, für die Anmeldung an ReadyStackGo nutzen. Im Einrichtungs-Wizard registriert sich ReadyStackGo mit einem Konto, das Deployments verwalten darf; unter Settings binden Sie einen selbst registrierten Client ein.
+description: ams.identity, einen OpenID-Connect-Identity-Provider, für die Anmeldung an ReadyStackGo nutzen. ReadyStackGo registriert sich mit einem Konto, das Deployments verwalten darf, im Einrichtungs-Wizard oder unter Settings; ein von Hand registrierter Client geht ebenfalls.
 ---
 
 **ams.identity** ist ein OpenID-Connect-Identity-Provider. ReadyStackGo meldet Benutzer darüber mit der eingebauten Vorlage **ams.identity** an. Alles Allgemeine funktioniert wie unter [Single Sign-On](/de/docs/configuration/single-sign-on/) beschrieben: wer sich anmelden darf, der Schutz vor dem Aussperren und der Notzugang.
@@ -8,12 +8,12 @@ description: ams.identity, einen OpenID-Connect-Identity-Provider, für die Anme
 Es gibt zwei Wege, ams.identity anzubinden:
 
 - **Im Einrichtungs-Wizard** einer neuen Installation: Sie geben einmal ein ams.identity-Konto ein, das Deployments verwalten darf, und ReadyStackGo registriert sich selbst bei Ihrem Mandanten. Niemand tippt Client-ID oder Secret ab. Das Konto, mit dem Sie sich danach anmelden, wird der erste Administrator.
-- **Unter Settings → Single Sign-On**, jederzeit: Sie tragen Client-ID und Secret eines Clients ein, den jemand bei ams.identity registriert hat.
+- **Unter Settings → Single Sign-On**, jederzeit: dieselbe Registrierung mit einem Konto, oder Client-ID und Secret eines Clients, den jemand bei ams.identity registriert hat.
 
 ## Was Sie brauchen
 
 - Die **OpenID-Connect-Adresse Ihres Mandanten**. Sie hat die Form `https://<host>/identity/<tenant>/oidc`.
-- Für den Einrichtungs-Wizard: ein ams.identity-Konto mit dem Recht **ManageDeployments**. ReadyStackGo nutzt Kontoname und Passwort einmal für die Registrierung und speichert sie nie.
+- Ein ams.identity-Konto mit dem Recht **ManageDeployments** oder einen Client, den jemand für Sie registriert hat. ReadyStackGo nutzt Kontoname und Passwort einmal für die Registrierung und speichert sie nie.
 - Der ReadyStackGo-Container muss diese Adresse **erreichen** und ihrem **Zertifikat vertrauen**.
 - Benutzer mit einer **bestätigten E-Mail-Adresse** bei ams.identity. Rollen vergibt ReadyStackGo, sie kommen nie vom Anbieter.
 
@@ -49,7 +49,9 @@ Geben Sie die OpenID-Connect-Adresse Ihres Mandanten ein; ReadyStackGo liest sof
 
 ![Adresse eines ams.identity-Mandanten](/images/docs/sso-ams-identity-02-address.png)
 
-Der Schritt **This installation** zeigt die **Redirect-URI**. Registrieren Sie bei ams.identity einen Client für ReadyStackGo mit diesen Eigenschaften und tragen Sie danach **Client-ID** und **Client-Secret** im Schritt **Register** ein:
+Geben Sie im Schritt **Register** **Kontoname** und **Passwort** eines Kontos ein, das Deployments verwalten darf, prüfen Sie den **Registrierungsnamen** und wählen Sie **Register automatically**. ReadyStackGo registriert sich bei Ihrem Mandanten und zeigt **Registered as rsgo:<Registrierungsname>:web**; die Meldungen sind dieselben wie im Einrichtungs-Wizard.
+
+Ohne ein solches Konto wählen Sie **Enter client ID and secret instead**. Der Schritt **This installation** hat die **Redirect-URI** gezeigt; jemand, der bei ams.identity Clients registrieren darf, legt mit diesen Eigenschaften einen Client für ReadyStackGo an, und Sie tragen dessen **Client-ID** und **Client-Secret** ein. Der Provider ist dann ein von Hand registrierter:
 
 | Eigenschaft | Wert |
 |-------------|------|

@@ -127,6 +127,12 @@ export interface SetupSessionDto {
   hasClientSecret: boolean;
   pairedAt?: string | null;
   pairedBy?: string | null;
+  /** Name of the registration at the provider (registration with credentials). */
+  registeredAs?: string | null;
+  /** Client ID and secret were entered by hand for a kind with credentials. */
+  manualFallback?: boolean;
+  /** Inputs and texts of a kind with entered credentials; null for other kinds. */
+  registrationForm?: RegistrationFormDto | null;
   /** Credentials were obtained by a registration in this session (connect or reconnect). */
   registeredInSession: boolean;
   /** A Reconnect of a paired provider took the new credentials over right away. */
