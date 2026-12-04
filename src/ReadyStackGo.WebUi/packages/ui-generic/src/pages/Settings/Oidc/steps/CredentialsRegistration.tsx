@@ -9,6 +9,7 @@ import { StepFooter, StepHeading } from "./SetupSteps";
 import {
   initialInputValues,
   requiredInputsFilled,
+  withoutInputError,
   withoutSecrets,
   type CredentialsError,
 } from "../../../../components/sso/credentialsForm";
@@ -175,6 +176,7 @@ export function CredentialsRegisterStep({ session, onSession, onNext, onBack, on
                 onChange={(e) => {
                   const value = e.target.value;
                   setValues((v) => ({ ...v, [input.id]: value }));
+                  setError((current) => withoutInputError(current, input.id));
                 }}
                 disabled={busy}
                 testId={`credentials-input-${input.id}`}

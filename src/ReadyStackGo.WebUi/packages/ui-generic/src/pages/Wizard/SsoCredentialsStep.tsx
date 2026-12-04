@@ -14,6 +14,7 @@ import {
   redirectUriFor,
   requiredInputsFilled,
   whatHappensLines,
+  withoutInputError,
   withoutSecrets,
   type CredentialsError,
 } from '../../components/sso/credentialsForm';
@@ -64,6 +65,8 @@ export function SsoCredentialsStep({ template, initialBaseUrl, onRegister, onBac
           const naming = next.inputs.find((i) => i.namesRegistration);
           if (naming && !nameTouched.current) {
             setValues((v) => ({ ...v, [naming.id]: naming.suggestion ?? '' }));
+            // A new suggestion replaces the name an error referred to.
+            setError((current) => withoutInputError(current, naming.id));
           }
         })
         .catch(() => undefined);
@@ -79,6 +82,7 @@ export function SsoCredentialsStep({ template, initialBaseUrl, onRegister, onBac
   const canSubmit =
     !busy && form !== null && normalized !== null && !httpsMissing && authorityValid && requiredInputsFilled(form, values);
   const fieldError = (id: string) => error?.inputErrors?.[id];
+  const edited = (id: string) => setError((current) => withoutInputError(current, id));
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -124,7 +128,10 @@ export function SsoCredentialsStep({ template, initialBaseUrl, onRegister, onBac
       <TextField
         label="Address of this installation"
         value={baseUrl}
-        onChange={(e) => setBaseUrl(e.target.value)}
+        onChange={(e) => {
+          setBaseUrl(e.target.value);
+          edited(BASE_URL_FIELD);
+        }}
         disabled={busy}
         testId="sso-base-url"
         error={
@@ -142,7 +149,10 @@ export function SsoCredentialsStep({ template, initialBaseUrl, onRegister, onBac
         <TextField
           label={`${name} address`}
           value={authority}
-          onChange={(e) => setAuthority(e.target.value)}
+          onChange={(e) => {
+            setAuthority(e.target.value);
+            edited(AUTHORITY_FIELD);
+          }}
           placeholder={template.authorityExample ?? undefined}
           disabled={busy}
           autoComplete="url"
@@ -165,6 +175,7 @@ export function SsoCredentialsStep({ template, initialBaseUrl, onRegister, onBac
                 if (input.namesRegistration) nameTouched.current = true;
                 const value = e.target.value;
                 setValues((v) => ({ ...v, [input.id]: value }));
+                edited(input.id);
               }}
               disabled={busy}
               testId={`sso-input-${input.id}`}

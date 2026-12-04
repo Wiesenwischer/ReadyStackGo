@@ -47,6 +47,16 @@ export function credentialsErrorText(error: CredentialsError, templateName: stri
   return error.message;
 }
 
+/**
+ * The error once the field `id` was edited: that field's own text goes, because it described the
+ * value the user just replaced. The title and text above the fields stay until the next attempt.
+ */
+export function withoutInputError(error: CredentialsError | null, id: string): CredentialsError | null {
+  if (!error?.inputErrors || !(id in error.inputErrors)) return error;
+  const rest = Object.fromEntries(Object.entries(error.inputErrors).filter(([key]) => key !== id));
+  return { ...error, inputErrors: Object.keys(rest).length > 0 ? rest : undefined };
+}
+
 /** Values with every secret input emptied (after rejected credentials). */
 export function withoutSecrets(form: RegistrationFormDto | null, values: Record<string, string>): Record<string, string> {
   const next = { ...values };

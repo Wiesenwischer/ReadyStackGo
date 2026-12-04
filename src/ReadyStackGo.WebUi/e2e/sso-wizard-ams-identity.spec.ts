@@ -55,9 +55,13 @@ test.describe('Setup wizard with ams.identity (test identity provider)', () => {
     await register.click();
     await expect(error).toContainText('This account may not register clients');
     await expect(error).toContainText('use built-in sign-in now');
+    await expect(page.getByText('This account may not manage deployments.')).toBeVisible();
 
-    // The right account: ReadyStackGo registers and sends the browser to the sign-in.
+    // The right account: the text under the replaced account name goes, the notice stays until
+    // the next attempt; ReadyStackGo registers and sends the browser to the sign-in.
     await page.getByTestId('sso-input-username').fill('alex.admin');
+    await expect(page.getByText('This account may not manage deployments.')).toHaveCount(0);
+    await expect(error).toBeVisible();
     await page.getByTestId('sso-input-password').fill('alex-admin-password');
     await shot(page, 'wizard-ams-identity-registrieren');
     await page.getByTestId('sso-input-password').press('Enter');

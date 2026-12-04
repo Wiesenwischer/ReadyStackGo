@@ -7,7 +7,9 @@ import {
   redirectUriFor,
   requiredInputsFilled,
   whatHappensLines,
+  withoutInputError,
   withoutSecrets,
+  type CredentialsError,
 } from "./credentialsForm";
 
 const form: RegistrationFormDto = {
@@ -70,6 +72,50 @@ describe("after rejected credentials", () => {
     const values = { username: "alex.admin", password: "pw" };
     withoutSecrets(form, values);
     expect(values.password).toBe("pw");
+  });
+});
+
+describe("editing a field after an error", () => {
+  const rejected: CredentialsError = {
+    code: "credentials_rejected",
+    title: "ams.identity rejected the account name or password",
+    message: "Nothing was registered.",
+    inputErrors: { username: "Check the account name.", password: "Enter the password again." },
+  };
+
+  it("removes only that field's text and keeps title and message", () => {
+    expect(withoutInputError(rejected, "username")).toEqual({
+      ...rejected,
+      inputErrors: { password: "Enter the password again." },
+    });
+  });
+
+  it("leaves no field texts once the last one was edited", () => {
+    const once = withoutInputError(rejected, "username");
+    const twice = withoutInputError(once, "password");
+
+    expect(twice?.inputErrors).toBeUndefined();
+    expect(twice?.title).toBe(rejected.title);
+  });
+
+  it("returns the same error for a field without a text", () => {
+    expect(withoutInputError(rejected, "registrationName")).toBe(rejected);
+  });
+
+  it("returns the same error when the error marks no field", () => {
+    const unreachable: CredentialsError = { code: "unreachable", message: "ReadyStackGo could not reach the provider." };
+
+    expect(withoutInputError(unreachable, "username")).toBe(unreachable);
+  });
+
+  it("stays without an error", () => {
+    expect(withoutInputError(null, "username")).toBeNull();
+  });
+
+  it("does not change the error it was given", () => {
+    withoutInputError(rejected, "username");
+
+    expect(rejected.inputErrors).toEqual({ username: "Check the account name.", password: "Enter the password again." });
   });
 });
 
