@@ -10,19 +10,45 @@ namespace ReadyStackGo.API.Endpoints.Sso;
 /// <summary>A setup step failed for a reason the UI shows (HTTP status and machine-readable code).</summary>
 public class SsoSetupException : Exception
 {
-    public SsoSetupException(string code, string message, int statusCode = StatusCodes.Status400BadRequest, string? reason = null)
+    public SsoSetupException(string code, string message, int statusCode = StatusCodes.Status400BadRequest, string? reason = null,
+        string? title = null, IReadOnlyDictionary<string, string>? inputErrors = null)
         : base(message)
     {
         Code = code;
         StatusCode = statusCode;
         Reason = reason;
+        Title = title;
+        InputErrors = inputErrors;
     }
+
+    /// <summary>
+    /// A failed registration with credentials, with the kind's title and field texts. Never 401
+    /// or 403: the web client signs out on 401, and the wizard reads 403 as "setup window closed".
+    /// </summary>
+    public static SsoSetupException FromRegistration(ClientRegistrationException ex) => new(
+        ex.Code,
+        ex.Message,
+        ex.Code switch
+        {
+            ClientRegistrationErrors.Unreachable => StatusCodes.Status502BadGateway,
+            ClientRegistrationErrors.RegistrationNameTaken => StatusCodes.Status409Conflict,
+            ClientRegistrationErrors.InputsInvalid or ClientRegistrationErrors.InputMissing => StatusCodes.Status400BadRequest,
+            _ => StatusCodes.Status422UnprocessableEntity
+        },
+        title: ex.Title,
+        inputErrors: ex.InputMessages.Count > 0 ? ex.InputMessages : null);
 
     public string Code { get; }
     public int StatusCode { get; }
 
     /// <summary>The underlying cause on its own (e.g. "connection refused"), for UIs that build their own text.</summary>
     public string? Reason { get; }
+
+    /// <summary>Title of the message, when the error has its own (registration with credentials).</summary>
+    public string? Title { get; }
+
+    /// <summary>Texts for single fields (field id → text).</summary>
+    public IReadOnlyDictionary<string, string>? InputErrors { get; }
 }
 
 /// <summary>
@@ -129,6 +155,7 @@ public class SsoSetupService
             EncryptedClientSecret = string.IsNullOrEmpty(provider.ClientSecret) ? null : _encryption.Encrypt(provider.ClientSecret),
             PairedAt = provider.PairedAt,
             PairedBy = provider.PairedBy,
+            RegisteredAs = provider.RegisteredAs,
             ProviderFingerprintAtStart = OidcConnectionFingerprint.Compute(provider)
         };
         _sessions.Put(session);
@@ -235,6 +262,18 @@ public class SsoSetupService
             InvalidateConnectionResults(session);
         }
 
+        // A client registered with credentials knows only the old redirect URI: drop it, the next
+        // registration renews the same registration (it was obtained in this session).
+        if (session.RegisteredInSession && !session.ManualFallback &&
+            _registrationMethods.FirstOrDefault(m => m.Kind == session.RegistrationKind)?.Interaction == RegistrationInteraction.Credentials &&
+            session.RedirectUri != null && session.RegisteredRedirectUri != null &&
+            !string.Equals(session.RedirectUri, session.RegisteredRedirectUri, StringComparison.Ordinal))
+        {
+            session.ClientId = null;
+            session.EncryptedClientSecret = null;
+            session.RegisteredInSession = false;
+        }
+
         await _systemConfig.SetBaseUrlAsync(normalized);
         _sessions.Put(session);
     }
@@ -263,6 +302,88 @@ public class SsoSetupService
             session.EncryptedClientSecret = _encryption.Encrypt(clientSecret);
         }
         InvalidateConnectionResults(session);
+        _sessions.Put(session);
+    }
+
+    /// <summary>
+    /// Step "Register" of a kind with entered credentials (E5): runs the discovery first if it has
+    /// not passed, so no credentials go to an address that is not a provider, then registers from
+    /// the server. The inputs live only for this call. A second call while one runs answers 409.
+    /// </summary>
+    public async Task RegisterWithInputsAsync(SsoSetupSession session, IReadOnlyDictionary<string, string> inputs, CancellationToken ct)
+    {
+        var method = Method(session.RegistrationKind);
+        if (method.Interaction != RegistrationInteraction.Credentials)
+        {
+            throw new SsoSetupException("registration_inputs_unsupported", "This provider is not registered with entered credentials.");
+        }
+        EnsureReadyForRegistration(session);
+
+        if (!session.TryBeginRegistration())
+        {
+            throw new SsoSetupException("registration_running", "A registration is already running for this setup.", StatusCodes.Status409Conflict);
+        }
+        try
+        {
+            if (session.Discovery?.Items.FirstOrDefault(i => i.Id == OidcCheckIds.Discovery)?.Status != OidcCheckStatus.Passed)
+            {
+                var report = await CheckDiscoveryAsync(session, session.Authority, ct);
+                if (report.Items.FirstOrDefault(i => i.Id == OidcCheckIds.Discovery)?.Status != OidcCheckStatus.Passed)
+                {
+                    var detail = report.Items.FirstOrDefault(i => i.Status == OidcCheckStatus.Failed)?.Detail;
+                    throw new SsoSetupException(ClientRegistrationErrors.Unreachable,
+                        $"ReadyStackGo found no OpenID Connect discovery at {session.Authority}. Check the provider address and the network, then try again.",
+                        StatusCodes.Status502BadGateway, detail, title: "The provider is not reachable");
+                }
+            }
+
+            var values = new RegistrationInputValues(inputs);
+            var naming = method.DescribeForm(session.BaseUrl)?.NamingInput;
+            if (naming != null && !string.IsNullOrEmpty(session.RegisteredAs) && !session.IsNew)
+            {
+                // "Reconnect" renews the provider's own registration; another name from the browser does not count.
+                values = values.With(naming.Id, session.RegisteredAs);
+            }
+
+            var context = RegistrationContext(session, SsoTokens.NewToken()) with
+            {
+                Inputs = values,
+                ClientIdsRegisteredInSession = session.ClientIdsRegisteredInSession.ToList()
+            };
+
+            RegistrationStart start;
+            try
+            {
+                start = await method.StartAsync(context, ct);
+            }
+            catch (ClientRegistrationException ex)
+            {
+                _logger.LogWarning("Registration with credentials for {Provider} failed: {Code}", session.Name, ex.Code);
+                throw SsoSetupException.FromRegistration(ex);
+            }
+
+            var client = start.Client
+                ?? throw new SsoSetupException(ClientRegistrationErrors.RegistrationFailed, "The registration returned no credentials.",
+                    StatusCodes.Status422UnprocessableEntity);
+            ApplyRegisteredClient(session, client);
+            session.RegisteredRedirectUri = session.RedirectUri;
+            _sessions.Put(session);
+        }
+        finally
+        {
+            session.EndRegistration();
+        }
+    }
+
+    /// <summary>"Enter client ID and secret instead" for a kind with entered credentials (E6).</summary>
+    public void SetManualFallback(SsoSetupSession session, string? clientId, string? clientSecret, string? scopes)
+    {
+        SetManualCredentials(session, clientId, clientSecret, scopes);
+        session.ManualFallback = true;
+        session.RegisteredInSession = false;
+        session.PairedAt = null;
+        session.PairedBy = null;
+        session.RegisteredAs = null;
         _sessions.Put(session);
     }
 
@@ -768,6 +889,15 @@ public class SsoSetupService
         target.Scopes = session.Scopes;
         target.PairedAt = session.PairedAt;
         target.PairedBy = session.PairedBy;
+        if (session.ManualFallback)
+        {
+            target.Registration = RegistrationKinds.Manual;
+            target.RegisteredAs = null;
+        }
+        else if (session.RegisteredAs != null)
+        {
+            target.RegisteredAs = session.RegisteredAs;
+        }
     }
 
     private OidcProviderSettings ToProviderSettings(SsoSetupSession session) => new()
@@ -779,12 +909,13 @@ public class SsoSetupService
         ClientSecret = Secret(session),
         Scopes = session.Scopes,
         Template = session.TemplateId,
-        Registration = session.RegistrationKind,
+        Registration = session.ManualFallback ? RegistrationKinds.Manual : session.RegistrationKind,
         RequirePar = session.RequirePar,
         Claims = session.Claims,
         ClaimsFromUserInfo = session.ClaimsFromUserInfo,
-        PairedAt = session.PairedAt,
-        PairedBy = session.PairedBy,
+        PairedAt = session.ManualFallback ? null : session.PairedAt,
+        PairedBy = session.ManualFallback ? null : session.PairedBy,
+        RegisteredAs = session.ManualFallback ? null : session.RegisteredAs,
         TrustUnverifiedEmail = session.TrustUnverifiedEmail
     };
 
@@ -807,6 +938,12 @@ public class SsoSetupService
         session.PairedAt = client.RegisteredAt;
         session.PairedBy = client.ConfirmedBy;
         session.RegisteredInSession = true;
+        session.ManualFallback = false;
+        if (client.RegistrationName != null)
+        {
+            session.RegisteredAs = client.RegistrationName;
+            session.ClientIdsRegisteredInSession.Add(client.ClientId);
+        }
         session.AdoptedAfterPairing = false;
         session.RegistrationError = null;
         session.RegistrationErrorDescription = null;

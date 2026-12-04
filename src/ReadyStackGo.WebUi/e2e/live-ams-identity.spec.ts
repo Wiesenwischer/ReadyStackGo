@@ -1,12 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
 import { randomBytes } from 'crypto';
 import { RSGO, api, signInWithPassword, signOut } from './helpers/sso';
+import { AUTHORITY, PASSWORD, USERNAME, signInAtProvider, variable } from './helpers/liveAmsIdentity';
 
 /**
- * Sign-in with the example template "ams.identity" against a REAL ams.identity (plan
- * docs/plans/ams-identity-anmeldung.md E9). Never part of a CI run: the suite is skipped unless
- * all variables below are set. Run it with scripts/live-ams-identity.sh, which starts a fresh
- * installation with the template mounted.
+ * Sign-in with the template "ams.identity" and a client registered by hand ("Enter client ID
+ * and secret instead") against a REAL ams.identity (plan docs/plans/ams-identity-anmeldung.md E9).
+ * Never part of a CI run: the suite is skipped unless all variables below are set. Run it with
+ * scripts/live-ams-identity.sh, which starts a fresh installation.
  *
  *   RSGO_LIVE_AMS_IDENTITY_AUTHORITY      OpenID Connect address of the tenant, https://host/identity/tenant/oidc
  *   RSGO_LIVE_AMS_IDENTITY_CLIENT_ID      client registered at ams.identity for this installation
@@ -18,77 +19,21 @@ import { RSGO, api, signInWithPassword, signOut } from './helpers/sso';
  * The client needs the redirect URI <address of ReadyStackGo>/api/auth/oidc/ams-identity/callback
  * and the scopes profile and email.
  *
- * The fields of the provider's sign-in page can be named with
- * RSGO_LIVE_AMS_IDENTITY_ACCOUNT_SELECTOR, _PASSWORD_SELECTOR, _SUBMIT_SELECTOR and, if a consent
- * page follows, _CONSENT_SELECTOR. The defaults fit a form with account name and password, on one
- * page or on two.
+ * The fields of the provider's sign-in page: see e2e/helpers/liveAmsIdentity.ts.
  *
  * The run prints which claims arrived and from which source (id token or UserInfo), without
  * their values. That settles the assumption the template is built on.
  */
 
-const variable = (name: string) => process.env[name]?.trim() || undefined;
-
-const AUTHORITY = variable('RSGO_LIVE_AMS_IDENTITY_AUTHORITY');
 const CLIENT_ID = variable('RSGO_LIVE_AMS_IDENTITY_CLIENT_ID');
 const CLIENT_SECRET = variable('RSGO_LIVE_AMS_IDENTITY_CLIENT_SECRET');
-const USERNAME = variable('RSGO_LIVE_AMS_IDENTITY_USERNAME');
-const PASSWORD = variable('RSGO_LIVE_AMS_IDENTITY_PASSWORD');
 const EMAIL = variable('RSGO_LIVE_AMS_IDENTITY_EMAIL');
-
-const ACCOUNT_SELECTOR =
-  variable('RSGO_LIVE_AMS_IDENTITY_ACCOUNT_SELECTOR') ??
-  'form input:not([type="password"]):not([type="hidden"]):not([type="checkbox"])';
-const PASSWORD_SELECTOR = variable('RSGO_LIVE_AMS_IDENTITY_PASSWORD_SELECTOR') ?? 'input[type="password"]';
-const SUBMIT_SELECTOR = variable('RSGO_LIVE_AMS_IDENTITY_SUBMIT_SELECTOR') ?? 'form button[type="submit"]';
-const CONSENT_SELECTOR = variable('RSGO_LIVE_AMS_IDENTITY_CONSENT_SELECTOR');
 
 const configured = [AUTHORITY, CLIENT_ID, CLIENT_SECRET, USERNAME, PASSWORD, EMAIL].every(Boolean);
 
 const ADMIN = 'admin';
 // Only this run knows the password of the first administrator.
 const ADMIN_PASSWORD = `Live-${randomBytes(12).toString('hex')}-A1`;
-
-const atReadyStackGo = (page: Page) => page.url().startsWith(`${RSGO}/`);
-
-/**
- * Starts a sign-in with `start` and signs the test user in on the provider's page. The page of
- * the provider must load first; a session there may send the browser back by itself, then there
- * is nothing to fill in.
- */
-async function signInAtProvider(page: Page, start: () => Promise<unknown>) {
-  const account = page.locator(ACCOUNT_SELECTOR).first();
-  const password = page.locator(PASSWORD_SELECTOR).first();
-
-  await Promise.all([
-    page.waitForURL((url) => !url.href.startsWith(`${RSGO}/`), { timeout: 45_000 }),
-    start(),
-  ]);
-  await expect
-    .poll(async () => atReadyStackGo(page) || (await account.isVisible()) || (await password.isVisible()), {
-      timeout: 45_000,
-      message: 'Neither the sign-in page of the provider nor a return to ReadyStackGo appeared. Check the client ID and the redirect URI at the provider.',
-    })
-    .toBe(true);
-  if (atReadyStackGo(page)) return;
-
-  // The password may be asked on the same page as the account name or on the next one.
-  if (await account.isVisible()) {
-    await account.fill(USERNAME!);
-    if (!(await password.isVisible())) {
-      await page.locator(SUBMIT_SELECTOR).first().click();
-    }
-  }
-  await password.waitFor({ state: 'visible', timeout: 30_000 });
-  await password.fill(PASSWORD!);
-  await page.locator(SUBMIT_SELECTOR).first().click();
-
-  if (CONSENT_SELECTOR) {
-    const consent = page.locator(CONSENT_SELECTOR).first();
-    await expect.poll(async () => atReadyStackGo(page) || (await consent.isVisible()), { timeout: 30_000 }).toBe(true);
-    if (!atReadyStackGo(page)) await consent.click();
-  }
-}
 
 /** The status ReadyStackGo shows for a claim of the test sign-in ("Verified", "Received", "Missing", ...). */
 async function claimStatus(page: Page, claim: string) {
@@ -98,7 +43,7 @@ async function claimStatus(page: Page, claim: string) {
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('Sign-in with a real ams.identity (example template)', () => {
+test.describe('Sign-in with a real ams.identity (client registered by hand)', () => {
   test.skip(
     !configured,
     'Set RSGO_LIVE_AMS_IDENTITY_AUTHORITY, _CLIENT_ID, _CLIENT_SECRET, _USERNAME, _PASSWORD and _EMAIL (scripts/live-ams-identity.sh).',
@@ -135,6 +80,8 @@ test.describe('Sign-in with a real ams.identity (example template)', () => {
     );
     await page.getByTestId('step-primary').click();
 
+    // The template registers with an account; this run takes the manual way out.
+    await page.getByTestId('credentials-manual').click();
     await page.getByTestId('client-id').fill(CLIENT_ID!);
     await page.getByTestId('client-secret').fill(CLIENT_SECRET!);
     await page.getByTestId('step-primary').click();

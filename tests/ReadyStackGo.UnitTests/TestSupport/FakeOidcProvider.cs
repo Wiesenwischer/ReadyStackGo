@@ -10,7 +10,8 @@ namespace ReadyStackGo.UnitTests.TestSupport;
 
 /// <summary>A request as seen by <see cref="FakeHttpHandler"/>, with the body already read.</summary>
 /// <param name="Authorization">The Authorization header as sent ("Bearer ..."), or null.</param>
-internal sealed record RecordedRequest(HttpMethod Method, Uri Uri, string? Body, string? Authorization = null)
+/// <param name="Accept">The Accept header as sent, or null.</param>
+internal sealed record RecordedRequest(HttpMethod Method, Uri Uri, string? Body, string? Authorization = null, string? Accept = null)
 {
     public Dictionary<string, string> Form =>
         Body == null
@@ -45,7 +46,8 @@ internal sealed class FakeHttpHandler : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-        var recorded = new RecordedRequest(request.Method, request.RequestUri!, body, request.Headers.Authorization?.ToString());
+        var accept = request.Headers.Accept.Count == 0 ? null : request.Headers.Accept.ToString();
+        var recorded = new RecordedRequest(request.Method, request.RequestUri!, body, request.Headers.Authorization?.ToString(), accept);
         Requests.Add(recorded);
 
         var key = request.RequestUri!.GetLeftPart(UriPartial.Path);

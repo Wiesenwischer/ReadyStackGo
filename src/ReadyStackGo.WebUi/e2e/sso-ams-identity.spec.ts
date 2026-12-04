@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/test';
 import { RSGO, api, pickTestUser, screenshots, setLocalPassword, signInWithPassword, signOut, testIdp } from './helpers/sso';
 
 /**
- * Sign-in with the example template "ams.identity" (examples/identity-provider-templates,
- * plan docs/plans/ams-identity-anmeldung.md E8). The container gets the template folder as a
- * distribution ships it; the provider is the second issuer of the test identity provider
+ * Sign-in with the built-in template "ams.identity" (plan docs/plans/ams-identity-anmeldung.md E8,
+ * registration with credentials and its manual way out: docs/specs/registrierung-mit-zugangsdaten.md);
+ * the provider is the second issuer of the test identity provider
  * (http://test-idp:9090/identity/main/oidc): no PAR, an id token with the subject only, email and
  * names at the UserInfo endpoint.
  *
@@ -31,7 +31,7 @@ test.describe('Single sign-on with the ams.identity template (test identity prov
     await signInWithPassword(page, ADMIN, ADMIN_PASSWORD);
     await page.goto('/settings/oidc/add');
 
-    // The template comes from the templates directory and sits between WYSCH and Generic OIDC.
+    // The built-in template sits between WYSCH and Generic OIDC.
     await expect(page.getByTestId('template-ams-identity')).toContainText('ams.identity');
     await page.getByTestId('template-ams-identity').click();
     await shot(page, 'vorlage', { docs: 'sso-ams-identity-01-template.png' });
@@ -55,7 +55,15 @@ test.describe('Single sign-on with the ams.identity template (test identity prov
     await shot(page, 'installation', { docs: 'sso-ams-identity-03-redirect-uri.png' });
     await page.getByTestId('step-primary').click();
 
-    // Register: client ID and secret from the provider.
+    // Register: the built-in template registers with an account. A wrong password is refused,
+    // then the manual way out takes client ID and secret from the provider.
+    await expect(page.getByTestId('credentials-input-registrationName')).toHaveValue(/^localhost-\d+$/);
+    await page.getByTestId('credentials-input-username').fill('alex.admin');
+    await page.getByTestId('credentials-input-password').fill('wrong-password');
+    await page.getByTestId('credentials-register').click();
+    await expect(page.getByTestId('credentials-error')).toContainText('ams.identity rejected the account name or password');
+    await expect(page.getByTestId('credentials-input-password')).toHaveValue('');
+    await page.getByTestId('credentials-manual').click();
     await page.getByTestId('client-id').fill('rsgo-manual');
     await page.getByTestId('client-secret').fill('e2e-manual-secret');
     await page.getByTestId('step-primary').click();

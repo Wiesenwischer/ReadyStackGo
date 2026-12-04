@@ -17,6 +17,10 @@ public class ManualRegistrationMethod : IClientRegistrationMethod
 
     public RegistrationInteraction Interaction => RegistrationInteraction.ManualEntry;
 
+    public bool ObtainsCredentials => false;
+
+    public RegistrationForm? DescribeForm(string? baseUrl) => null;
+
     public Task<RegistrationStart> StartAsync(RegistrationContext context, CancellationToken cancellationToken) =>
         throw new ClientRegistrationException("not_supported", "Manual registration has no browser step.");
 
@@ -57,6 +61,10 @@ public class PairingRegistrationMethod : IClientRegistrationMethod
     public string Kind => RegistrationKinds.Pairing;
 
     public RegistrationInteraction Interaction => RegistrationInteraction.Connect;
+
+    public bool ObtainsCredentials => true;
+
+    public RegistrationForm? DescribeForm(string? baseUrl) => null;
 
     public async Task<RegistrationStart> StartAsync(RegistrationContext context, CancellationToken cancellationToken)
     {

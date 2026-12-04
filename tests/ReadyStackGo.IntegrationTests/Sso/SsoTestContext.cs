@@ -257,8 +257,13 @@ public sealed class SsoTestContext : IAsyncDisposable
             if (!realNetwork)
             {
                 builder.ConfigureTestServices(services =>
+                {
                     services.AddHttpClient(IOidcService.HttpClientName)
-                        .ConfigurePrimaryHttpMessageHandler(idp.CreateServerHandler));
+                        .ConfigurePrimaryHttpMessageHandler(idp.CreateServerHandler);
+                    // Registrations with credentials use their own client (no redirects).
+                    services.AddHttpClient(ReadyStackGo.Infrastructure.Security.IdentityProviders.AmsIdentityManagementClient.HttpClientName)
+                        .ConfigurePrimaryHttpMessageHandler(idp.CreateServerHandler);
+                });
             }
         }
     }

@@ -28,6 +28,15 @@ public static class DependencyInjection
         services.AddSingleton<Application.Services.Oidc.IOidcConnectionChecker, OidcConnectionChecker>();
         services.AddSingleton<IClientRegistrationMethod, ManualRegistrationMethod>();
         services.AddSingleton<IClientRegistrationMethod, PairingRegistrationMethod>();
+        // Registrations with entered credentials sign in with a password: their client never
+        // follows a redirect, so a 307/308 cannot resend the password to another address.
+        services.AddHttpClient(AmsIdentityManagementClient.HttpClientName, client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddSingleton<AmsIdentityManagementClient>();
+        services.AddSingleton<IClientRegistrationMethod, AmsIdentityRegistrationMethod>();
         services.AddSingleton<IRbacService, RbacService>();
 
         // Password hashing

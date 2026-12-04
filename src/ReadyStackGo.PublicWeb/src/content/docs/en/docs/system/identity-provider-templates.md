@@ -10,17 +10,10 @@ Every single sign-on provider is created from a **template**. A template describ
 | Id | Name | Provider address | Registration |
 |----|------|------------------|--------------|
 | `wysch` | WYSCH | `https://id.wysch.wiesenwischer.de/` (fixed) | `pairing`: connect and confirm at WYSCH, no typing |
+| `ams-identity` | ams.identity | entered by the user, `https://<host>/identity/<tenant>/oidc` | `ams-identity`: an account that may manage deployments is entered once, ReadyStackGo registers itself ([guide](/en/docs/configuration/sign-in-with-ams-identity/)) |
 | `generic-oidc` | Generic OIDC | entered by the user | `manual`: client ID and secret are entered |
 
-`wysch` is also offered in the first step of the setup wizard.
-
-## Example templates
-
-Templates for further providers ship as examples in the ReadyStackGo repository, under [`examples/identity-provider-templates`](https://github.com/Wiesenwischer/ReadyStackGo/tree/main/examples/identity-provider-templates). They are not built in: a distribution or the operator puts the folder into the templates directory (see below).
-
-| Id | Name | Provider address | Registration | Guide |
-|----|------|------------------|--------------|-------|
-| `ams-identity` | ams.identity | entered by the user, `https://<host>/identity/<tenant>/oidc` | `manual` | [Sign In with ams.identity](/en/docs/configuration/sign-in-with-ams-identity/) |
+`wysch` and `ams-identity` are also offered in the first step of the setup wizard.
 
 ## Template format
 
@@ -61,14 +54,14 @@ identity-provider-templates/
 | `provider.name` | no | Suggested provider name, part of the redirect URI; defaults to the id |
 | `provider.displayName` | no | Suggested display name |
 | `authority.url` **or** `authority.input` | yes, exactly one | Fixed provider address, or `{ "hint", "example" }` for an address the user enters |
-| `registration.kind` | yes | `manual` or `pairing` |
+| `registration.kind` | yes | `manual`, `pairing` or `ams-identity` |
 | `requirePar` | no | Always use pushed authorization requests (RFC 9126) |
 | `requireHttps` | no | The installation must use HTTPS (http on localhost only) |
 | `scopes` | no | Must contain `openid`; default `openid profile email` |
 | `claims` | no | Claim names for username, display name and email |
 | `claimsFromUserInfo` | no | The provider may deliver these claims at its UserInfo endpoint: ReadyStackGo reads there what the id token lacks (see below) |
 | `helpUrl` | no | Link to further help |
-| `offerInSetup` | no | Offer as a tile in the first wizard step (registration must be `pairing` and the address fixed) |
+| `offerInSetup` | no | Offer as a tile in the first wizard step (registration `pairing` with a fixed address, or a registration with entered credentials such as `ams-identity`) |
 
 `icon.svg` is an SVG of at most 64 KB. It is served with a sandboxing content security policy and shown only as an image. Templates without icon show a key.
 

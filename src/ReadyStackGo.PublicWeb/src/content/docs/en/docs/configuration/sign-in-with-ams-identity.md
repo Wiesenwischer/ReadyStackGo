@@ -1,90 +1,79 @@
 ---
 title: Sign In with ams.identity
-description: Use ams.identity, an OpenID Connect identity provider, to sign in to ReadyStackGo. Add the template, register the client at the provider, test the sign-in and enable the provider.
+description: Use ams.identity, an OpenID Connect identity provider, to sign in to ReadyStackGo. ReadyStackGo registers itself with an account that may manage deployments, in the setup wizard or under Settings; a client registered by hand works as well.
 ---
 
-**ams.identity** is an OpenID Connect identity provider. ReadyStackGo signs users in through it with the template **ams.identity**.
+**ams.identity** is an OpenID Connect identity provider. ReadyStackGo signs users in through it with the built-in template **ams.identity**. Everything general works as described under [Single Sign-On](/en/docs/configuration/single-sign-on/): who may sign in, the protection against locking yourself out and the emergency access.
 
-The template is **not built into ReadyStackGo**. A distribution may bring it along; with the standard image you add one folder (step 1). Everything else works as described under [Single Sign-On](/en/docs/configuration/single-sign-on/): who may sign in, the test, the protection against locking yourself out and the emergency access.
+There are two ways to connect it:
+
+- **In the setup wizard**, on a fresh installation: you enter an ams.identity account that may manage deployments once, and ReadyStackGo registers itself at your tenant. Nobody types a client ID or secret. The account you then sign in with becomes the first administrator.
+- **Under Settings → Single Sign-On**, at any time: the same registration with an account, or the client ID and secret of a client that someone registered at ams.identity.
 
 ## What you need
 
 - The **OpenID Connect address of your tenant**. It has the form `https://<host>/identity/<tenant>/oidc`.
-- Someone who may register a client at ams.identity.
+- An ams.identity account with the right **ManageDeployments**, or a client someone registered for you. ReadyStackGo uses account name and password once for the registration and never stores them.
 - The ReadyStackGo container must **reach** that address and **trust its certificate**.
-- Users with a **confirmed email address** at ams.identity and an account or a pending invitation with the same address in ReadyStackGo. Roles are assigned in ReadyStackGo, never taken from the provider.
+- Users with a **confirmed email address** at ams.identity. Roles are assigned in ReadyStackGo, never taken from the provider.
 
-## 1. Add the template
+## In the setup wizard
 
-Skip this step if your distribution already offers **ams.identity** under **Settings → Single Sign-On → Add provider**.
+1. On a fresh installation, choose **ams.identity** under **How do you want to sign in?** and continue.
+2. Check the **address of this installation**. It is suggested from the address in your browser and becomes the base URL of ReadyStackGo.
+3. Enter the **ams.identity address** of your tenant.
+4. Enter **account name** and **password** of an account that may manage deployments, and check the **registration name**. It is suggested from the address of this installation and may contain lower-case letters, digits, dots, dashes and underscores (up to 60 characters). ReadyStackGo registers itself as the deployment `rsgo:<registration name>` with the client `rsgo:<registration name>:web`.
+5. Choose **Register and sign in with ams.identity**. ReadyStackGo checks the address, registers itself at your tenant and sends you to ams.identity. Sign in there: that account becomes the first system administrator, and the provider is enabled.
 
-Copy the folder [`examples/identity-provider-templates/ams-identity`](https://github.com/Wiesenwischer/ReadyStackGo/tree/main/examples/identity-provider-templates) from the ReadyStackGo repository next to your `docker-compose.yml` and mount it:
+| Message | Cause and remedy |
+|---------|------------------|
+| **ams.identity rejected the account name or password** | Check both. Nothing was registered. |
+| **This account may not register clients** | The account lacks the right ManageDeployments. Use another account, or use the built-in sign-in now and add ams.identity later under Settings. |
+| **The name … is already taken** | Another installation is registered under this name, and ReadyStackGo never overwrites it. Choose another registration name. |
+| **ams.identity is not reachable** | The address is not the OpenID Connect address of the tenant (it ends with `/identity/<tenant>/oidc`), or the container does not reach the provider or trust its certificate. |
+| **ams.identity did not register this installation** | The tenant refused the registration; the message names its reason. |
 
-```yaml
-services:
-  readystackgo:
-    volumes:
-      - ./identity-provider-templates:/app/identity-provider-templates:ro
-```
+Registering again under the same name from the same address renews this installation's own registration and replaces its client secret. The registration replaces the whole deployment at ams.identity: additions made there by hand are lost.
 
-```text
-identity-provider-templates/
-└── ams-identity/
-    └── template.json
-```
+:::note[Installations without HTTPS]
+The template does not force HTTPS, because many installations run under `http://server:8080`. Whether the tenant accepts such a redirect URI is decided there; a refusal is reported with its reason.
+:::
 
-Apply the mount with `docker compose up -d`. Once the directory is mounted, templates you add to it later appear within 30 seconds, without a restart.
+## Under Settings
+
+Choose **ams.identity** under **Settings → Single Sign-On → Add provider** and continue.
 
 ![The template ams.identity in the template selection](/images/docs/sso-ams-identity-01-template.png)
 
-## 2. Enter the address of your tenant
-
-Choose **ams.identity** and continue. Enter the OpenID Connect address of your tenant; ReadyStackGo reads the discovery document right away.
+Enter the OpenID Connect address of your tenant; ReadyStackGo reads the discovery document right away. An address without the ending `/oidc` is not enough: ReadyStackGo then reports **Discovery document not found**.
 
 ![Provider address of an ams.identity tenant](/images/docs/sso-ams-identity-02-address.png)
 
-The address ends with `/oidc`. An address without that ending is not enough: ReadyStackGo then reports **Discovery document not found**.
+In the step **Register**, enter **account name** and **password** of an account that may manage deployments, check the **registration name** and choose **Register automatically**. ReadyStackGo registers itself at your tenant and shows **Registered as rsgo:<registration name>:web**; the messages are the same as in the setup wizard.
 
-## 3. Register the client at ams.identity
-
-The step **This installation** shows the address of ReadyStackGo and the **redirect URI**.
-
-![Redirect URI of this installation](/images/docs/sso-ams-identity-03-redirect-uri.png)
-
-Register a client for ReadyStackGo at ams.identity with these properties:
+Without such an account, choose **Enter client ID and secret instead**. The step **This installation** showed the **redirect URI**; someone who may register clients at ams.identity creates a client for ReadyStackGo with these properties, and you enter its **client ID** and **client secret**. The provider is then a manually registered one:
 
 | Property | Value |
 |----------|-------|
 | Sign-in in the browser | Authorization code flow |
-| Redirect URI for the sign-in | Exactly the redirect URI ReadyStackGo shows, `https://<your address>/api/auth/oidc/ams-identity/callback`. Copy it; providers compare it character by character. |
-| Scopes | `profile` and `email` |
+| Redirect URI for the sign-in | Exactly the redirect URI ReadyStackGo shows, `https://<your address>/api/auth/oidc/ams-identity/callback` |
+| Scopes | `openid`, `profile` and `email` |
 | Client authentication | A client secret |
 
-How to register a client is described in the documentation of ams.identity. Then enter the **client ID** and the **client secret** in the step **Register**. ReadyStackGo stores the secret encrypted and never shows it again.
+![Redirect URI of this installation](/images/docs/sso-ams-identity-03-redirect-uri.png)
 
-:::note[Installations without HTTPS]
-The template does not force HTTPS, because many installations run under `http://server:8080`. Whether the provider accepts such a redirect URI is decided there.
-:::
-
-## 4. Test
-
-**Checks without sign-in** run from the server: discovery document, issuer and endpoints. For this template they also check that the discovery document **names a UserInfo endpoint**; the endpoint itself is called for the first time by the test sign-in. Client ID and secret are checked by the test sign-in as well, unless the provider offers pushed authorization requests.
-
-Then run the **test sign-in** and sign in at ams.identity once. ReadyStackGo shows what arrived:
+Then run the **test sign-in**. ReadyStackGo shows what arrived:
 
 ![Details of the test sign-in with ams.identity](/images/docs/sso-ams-identity-04-test-sign-in.png)
 
 | Message | Cause and remedy |
 |---------|------------------|
 | **Discovery document not found** | The address is not the OpenID Connect address of the tenant. It ends with `/identity/<tenant>/oidc`. |
-| **Discovery document not reachable** | The container does not reach the provider, or it does not trust its certificate. |
 | **Issuer does not match the provider address** | Enter the address exactly as the tenant reports it as issuer. |
 | The provider shows an error instead of its sign-in page | The client ID is unknown there, or the redirect URI is not registered for it. |
 | **Client ID and secret rejected** | Copy the client secret again. |
 | **The provider sends no email address** | The client may not request the scope `email`. |
-| **The email address is not confirmed** | The provider does not report the address as confirmed. Confirm it there. Only if you know that every address in your tenant belongs to its user, switch on **Trust unverified email addresses** when saving. |
-
-## 5. Save and sign in
+| **The email address is not confirmed** | Confirm the address at the provider. Only if every address in your tenant belongs to its user, switch on **Trust unverified email addresses** when saving. |
 
 After a passing test sign-in you can **enable** the provider. The sign-in page then offers **Sign in with ams.identity**.
 
@@ -105,13 +94,16 @@ Keep a way in that does not depend on the provider: a system administrator with 
       "example": "https://identity.example.com/identity/main/oidc"
     }
   },
-  "registration": { "kind": "manual" },
+  "registration": { "kind": "ams-identity" },
   "scopes": "openid profile email",
   "claims": { "username": "preferred_username", "displayName": "name", "email": "email" },
-  "claimsFromUserInfo": true
+  "claimsFromUserInfo": true,
+  "offerInSetup": true
 }
 ```
 
-`claimsFromUserInfo` is the one setting that differs from Generic OIDC. With it ReadyStackGo reads email address and names from the id token and asks the provider's UserInfo endpoint for whatever the id token lacks.
+The registration kind `ams-identity` asks for account name, password and registration name and registers ReadyStackGo through the management API of ams.identity. `claimsFromUserInfo` makes ReadyStackGo ask the UserInfo endpoint for email address and names the id token lacks. All fields are described under [Identity Provider Templates](/en/docs/system/identity-provider-templates/).
 
-The template sets it on an **assumption**: that ams.identity may deliver these details at the UserInfo endpoint rather than in the id token. This has not been confirmed with a sign-in at a real installation. The template works either way: if the id token already carries all details, ReadyStackGo does not call UserInfo at all. All fields are described under [Identity Provider Templates](/en/docs/system/identity-provider-templates/).
+:::caution[Former example template]
+Earlier versions shipped the template as an example to mount into the templates directory. A mounted copy replaces the built-in template, so the setup wizard does not offer ams.identity and the registration with an account is missing. Remove the mount.
+:::

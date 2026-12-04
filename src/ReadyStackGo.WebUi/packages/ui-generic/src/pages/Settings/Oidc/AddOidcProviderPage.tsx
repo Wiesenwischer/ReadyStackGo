@@ -17,6 +17,7 @@ import {
   StepHeading,
   TestStep,
 } from "./steps/SetupSteps";
+import { CredentialsRegisterStep } from "./steps/CredentialsRegistration";
 
 // Settings › Single Sign-On › Add provider (design frames 173:3277 … 176:4615).
 
@@ -141,7 +142,8 @@ export default function AddOidcProviderPage() {
         {stepProps && step === "provider" && <ProviderAddressStep {...stepProps} />}
         {stepProps && step === "installation" && <InstallationStep key={session!.id} {...stepProps} />}
         {stepProps && step === "connect" && <ConnectStep {...stepProps} />}
-        {stepProps && step === "register" && <RegisterStep {...stepProps} />}
+        {stepProps && step === "register" && session?.interaction === "credentials" && <CredentialsRegisterStep {...stepProps} />}
+        {stepProps && step === "register" && session?.interaction !== "credentials" && <RegisterStep {...stepProps} />}
         {stepProps && step === "test" && <TestStep {...stepProps} />}
         {stepProps && step === "save" && (
           <SaveStep

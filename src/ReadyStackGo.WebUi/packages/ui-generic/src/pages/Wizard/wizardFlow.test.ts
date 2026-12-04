@@ -51,6 +51,8 @@ describe("steps and selection", () => {
   it("hides the countdown while waiting and once an administrator exists", () => {
     expect(showCountdown("method")).toBe(true);
     expect(showCountdown("ssoAddress")).toBe(true);
+    // Entering the address and the account happens inside the setup window.
+    expect(showCountdown("ssoCredentials")).toBe(true);
     expect(showCountdown("ssoWaiting")).toBe(false);
     expect(showCountdown("ssoSignedIn")).toBe(false);
     expect(showCountdown("smtp")).toBe(false);

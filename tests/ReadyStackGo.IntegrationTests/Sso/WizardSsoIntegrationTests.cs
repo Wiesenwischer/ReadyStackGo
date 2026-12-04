@@ -37,13 +37,13 @@ public class WizardSsoIntegrationTests : IAsyncLifetime
     // ------------------------------------------------------------------ start
 
     [Fact]
-    public async Task Templates_OffersOnlyConnectTemplatesWithFixedAuthority()
+    public async Task Templates_OffersPairingWithFixedAuthority_AndRegistrationWithCredentials()
     {
         var ctx = await StartAsync();
 
         var templates = await Expect(ctx.Browser.GetAsync("/api/wizard/sso/templates"));
 
-        templates.EnumerateArray().Select(t => t.GetProperty("id").GetString()).Should().Equal("wysch");
+        templates.EnumerateArray().Select(t => t.GetProperty("id").GetString()).Should().Equal("wysch", "ams-identity");
     }
 
     [Fact]
@@ -426,7 +426,8 @@ public class WizardSsoIntegrationTests : IAsyncLifetime
 
         var templates = await Expect(ctx.Browser.GetAsync("/api/wizard/sso/templates"));
 
-        templates.EnumerateArray().Select(t => t.GetProperty("id").GetString()).Should().Equal("wysch");
+        // The built-in "ams-identity" registers with entered credentials: offered with an entered address.
+        templates.EnumerateArray().Select(t => t.GetProperty("id").GetString()).Should().Equal("wysch", "ams-identity");
         foreach (var id in new[] { "pair-hidden", "pair-input", "manual-fixed" })
         {
             var error = await Expect(ctx.Browser.PostJsonAsync("/api/wizard/sso/start", new { templateId = id, baseUrl = BaseUrl }), HttpStatusCode.NotFound);

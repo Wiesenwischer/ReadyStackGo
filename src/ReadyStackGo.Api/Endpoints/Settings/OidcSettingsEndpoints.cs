@@ -239,6 +239,12 @@ public class RegistrationRequest : SetupSessionRequest
     public string? ClientId { get; set; }
     public string? ClientSecret { get; set; }
     public string? Scopes { get; set; }
+
+    /// <summary>
+    /// Values of a kind with entered credentials (input id → value); used for this call only,
+    /// never stored or logged.
+    /// </summary>
+    public Dictionary<string, string>? Inputs { get; set; }
 }
 
 public class SaveSetupRequest : SetupSessionRequest
@@ -327,6 +333,9 @@ public abstract class SetupSessionEndpointBase<TRequest> : Endpoint<TRequest> wh
             HasClientSecret = !string.IsNullOrEmpty(session.EncryptedClientSecret),
             PairedAt = session.PairedAt,
             PairedBy = session.PairedBy,
+            RegisteredAs = session.RegisteredAs,
+            ManualFallback = session.ManualFallback,
+            RegistrationForm = RegistrationFormDto.From(Methods.FirstOrDefault(m => m.Kind == session.RegistrationKind)?.DescribeForm(session.BaseUrl)),
             RegisteredInSession = session.RegisteredInSession,
             AdoptedAfterPairing = session.AdoptedAfterPairing,
             ConnectionPending = await Setup.ConnectionPendingAsync(session, CancellationToken.None),
@@ -510,9 +519,28 @@ public class SetupRegistrationEndpoint : SetupSessionEndpointBase<RegistrationRe
     protected override async Task<object?> RunAsync(RegistrationRequest req, Domain.IdentityAccess.Users.User user, CancellationToken ct)
     {
         var session = Setup.Get(req.Id, user.Id.Value);
-        if (Setup.Method(session.RegistrationKind).Interaction == RegistrationInteraction.ManualEntry)
+        var interaction = Setup.Method(session.RegistrationKind).Interaction;
+        if (interaction == RegistrationInteraction.ManualEntry)
         {
             Setup.SetManualCredentials(session, req.ClientId, req.ClientSecret, req.Scopes);
+            return new { session = await ToDtoAsync(session) };
+        }
+
+        if (interaction == RegistrationInteraction.Credentials)
+        {
+            if (req.Inputs != null && !string.IsNullOrEmpty(req.ClientId))
+            {
+                throw new SsoSetupException("registration_ambiguous", "Send either the registration inputs or a client ID, not both.");
+            }
+            if (req.Inputs != null)
+            {
+                await Setup.RegisterWithInputsAsync(session, req.Inputs, ct);
+            }
+            else
+            {
+                // "Enter client ID and secret instead": a manually registered provider (E6).
+                Setup.SetManualFallback(session, req.ClientId, req.ClientSecret, req.Scopes);
+            }
             return new { session = await ToDtoAsync(session) };
         }
 
