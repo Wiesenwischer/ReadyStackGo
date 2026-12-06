@@ -53,7 +53,7 @@ test.describe('Single sign-on with the ams.identity template (test identity prov
     // This installation: the suggested name and the redirect URI to register at the provider.
     await expect(page.getByTestId('provider-name')).toHaveValue('ams-identity');
     await expect(page.getByTestId('redirect-uri')).toHaveValue(`${RSGO}/api/auth/oidc/ams-identity/callback`);
-    await shot(page, 'installation', { docs: 'sso-ams-identity-03-redirect-uri.png' });
+    await shot(page, 'installation');
     await page.getByTestId('step-primary').click();
 
     // Register: the built-in template registers with an account. The name of another
@@ -62,7 +62,7 @@ test.describe('Single sign-on with the ams.identity template (test identity prov
     const nameField = page.getByTestId('credentials-input-registrationName');
     await expect(nameField).toHaveValue(/^localhost-\d+$/);
     const suggested = await nameField.inputValue();
-    await shotCredentials(page, 'sso-lauf-registrieren-leer');
+    await shotCredentials(page, 'sso-lauf-registrieren-leer', { docs: 'sso-ams-identity-03-register.png' });
     await page.getByTestId('credentials-input-username').fill('alex.admin');
     await page.getByTestId('credentials-input-password').fill('alex-admin-password');
     await nameField.fill('taken.example.com');

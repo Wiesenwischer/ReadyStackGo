@@ -49,6 +49,8 @@ Geben Sie die OpenID-Connect-Adresse Ihres Mandanten ein; ReadyStackGo liest sof
 
 ![Adresse eines ams.identity-Mandanten](/images/docs/sso-ams-identity-02-address.png)
 
+![Schritt Register mit Kontoname, Passwort und Registrierungsnamen](/images/docs/sso-ams-identity-03-register.png)
+
 Geben Sie im Schritt **Register** **Kontoname** und **Passwort** eines Kontos ein, das Deployments verwalten darf, prüfen Sie den **Registrierungsnamen** und wählen Sie **Register automatically**. ReadyStackGo registriert sich bei Ihrem Mandanten und zeigt **Registered as rsgo:<Registrierungsname>:web**; die Meldungen sind dieselben wie im Einrichtungs-Wizard.
 
 Ohne ein solches Konto wählen Sie **Enter client ID and secret instead**. Der Schritt **This installation** hat die **Redirect-URI** gezeigt; jemand, der bei ams.identity Clients registrieren darf, legt mit diesen Eigenschaften einen Client für ReadyStackGo an, und Sie tragen dessen **Client-ID** und **Client-Secret** ein. Der Provider ist dann ein von Hand registrierter:
@@ -59,8 +61,6 @@ Ohne ein solches Konto wählen Sie **Enter client ID and secret instead**. Der S
 | Redirect-URI für die Anmeldung | Genau die Redirect-URI, die ReadyStackGo zeigt, `https://<Ihre Adresse>/api/auth/oidc/ams-identity/callback` |
 | Scopes | `openid`, `profile` und `email` |
 | Anmeldung des Clients | Ein Client-Secret |
-
-![Redirect-URI dieser Installation](/images/docs/sso-ams-identity-03-redirect-uri.png)
 
 Starten Sie dann die **Test-Anmeldung**. ReadyStackGo zeigt, was angekommen ist:
 
@@ -77,13 +77,15 @@ Starten Sie dann die **Test-Anmeldung**. ReadyStackGo zeigt, was angekommen ist:
 
 Nach einer bestandenen Test-Anmeldung können Sie den Provider **einschalten**. Die Anmeldeseite bietet dann **Sign in with ams.identity** an.
 
+![Anmeldeseite mit ams.identity](/images/docs/sso-ams-identity-05-login.png)
+
+Behalten Sie einen Zugang, der nicht vom Anbieter abhängt: einen System-Administrator mit lokalem Passwort oder den [Notzugang](/de/docs/configuration/single-sign-on/#notzugang) aus dem Container.
+
 ## Reconnect
 
 Lehnt ams.identity Client-ID und Secret eines Providers ab, der sich selbst registriert hat, etwa weil der Client dort entfernt oder geändert wurde, zeigt der Provider in der Liste und auf seiner Seite **Reconnect needed**. Wählen Sie **Reconnect** und geben Sie noch einmal ein Konto ein, das Deployments verwalten darf. ReadyStackGo erneuert dieselbe Registrierung (ihr Name ist dort nicht änderbar) und erhält eine neue Client-ID und ein neues Secret. Sie gelten sofort; ist dieser Provider Ihr einziger Anmeldeweg, gelten sie nach einer erfolgreichen Test-Anmeldung. Ohne ein solches Konto macht **Enter client ID and secret instead** den Provider zu einem von Hand registrierten.
 
-![Anmeldeseite mit ams.identity](/images/docs/sso-ams-identity-05-login.png)
-
-Behalten Sie einen Zugang, der nicht vom Anbieter abhängt: einen System-Administrator mit lokalem Passwort oder den [Notzugang](/de/docs/configuration/single-sign-on/#notzugang) aus dem Container.
+![Reconnect: erneut bei ams.identity registrieren](/images/docs/sso-ams-identity-06-reconnect.png)
 
 ## So arbeitet die Vorlage
 

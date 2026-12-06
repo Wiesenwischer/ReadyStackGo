@@ -49,6 +49,8 @@ Enter the OpenID Connect address of your tenant; ReadyStackGo reads the discover
 
 ![Provider address of an ams.identity tenant](/images/docs/sso-ams-identity-02-address.png)
 
+![Step Register with account name, password and registration name](/images/docs/sso-ams-identity-03-register.png)
+
 In the step **Register**, enter **account name** and **password** of an account that may manage deployments, check the **registration name** and choose **Register automatically**. ReadyStackGo registers itself at your tenant and shows **Registered as rsgo:<registration name>:web**; the messages are the same as in the setup wizard.
 
 Without such an account, choose **Enter client ID and secret instead**. The step **This installation** showed the **redirect URI**; someone who may register clients at ams.identity creates a client for ReadyStackGo with these properties, and you enter its **client ID** and **client secret**. The provider is then a manually registered one:
@@ -59,8 +61,6 @@ Without such an account, choose **Enter client ID and secret instead**. The step
 | Redirect URI for the sign-in | Exactly the redirect URI ReadyStackGo shows, `https://<your address>/api/auth/oidc/ams-identity/callback` |
 | Scopes | `openid`, `profile` and `email` |
 | Client authentication | A client secret |
-
-![Redirect URI of this installation](/images/docs/sso-ams-identity-03-redirect-uri.png)
 
 Then run the **test sign-in**. ReadyStackGo shows what arrived:
 
@@ -77,13 +77,15 @@ Then run the **test sign-in**. ReadyStackGo shows what arrived:
 
 After a passing test sign-in you can **enable** the provider. The sign-in page then offers **Sign in with ams.identity**.
 
+![Sign-in page with ams.identity](/images/docs/sso-ams-identity-05-login.png)
+
+Keep a way in that does not depend on the provider: a system administrator with a local password, or the [emergency access](/en/docs/configuration/single-sign-on/#emergency-access) from the container.
+
 ## Reconnect
 
 If ams.identity rejects the client ID and secret of a provider that registered itself, for example because the client was removed or changed there, the provider shows **Reconnect needed** in the list and on its page. Choose **Reconnect** and enter an account that may manage deployments once more. ReadyStackGo renews the same registration (its name cannot be changed there) and receives a new client ID and secret. They take effect right away; if this provider is your only way to sign in, they take effect after a successful test sign-in. Without such an account, **Enter client ID and secret instead** turns the provider into a manually registered one.
 
-![Sign-in page with ams.identity](/images/docs/sso-ams-identity-05-login.png)
-
-Keep a way in that does not depend on the provider: a system administrator with a local password, or the [emergency access](/en/docs/configuration/single-sign-on/#emergency-access) from the container.
+![Reconnect: register again at ams.identity](/images/docs/sso-ams-identity-06-reconnect.png)
 
 ## How the template works
 

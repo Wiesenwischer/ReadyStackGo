@@ -132,7 +132,7 @@ test.describe('Setup wizard with ams.identity (test identity provider)', () => {
     await expect(page.getByTestId('credentials-input-registrationName')).toHaveAttribute('readonly', '');
     await page.getByTestId('credentials-input-username').fill('alex.admin');
     await page.getByTestId('credentials-input-password').fill('alex-admin-password');
-    await shot(page, 'sso-provider-ams-identity-reconnect', { dark: true });
+    await shot(page, 'sso-provider-ams-identity-reconnect', { dark: true, docs: 'sso-ams-identity-06-reconnect.png' });
     await page.getByTestId('credentials-register').click();
 
     // Not the only way in (local password): the new credentials are active right away.
