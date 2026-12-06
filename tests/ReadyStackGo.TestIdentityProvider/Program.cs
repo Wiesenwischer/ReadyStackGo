@@ -338,6 +338,25 @@ public class Program
             client.Revoked = true;
             return Results.NoContent();
         });
+
+        // Test control: the client gets a new secret, as if it was changed at the provider; the
+        // authorize page still knows the client, the next token request with the old secret
+        // answers invalid_client.
+        app.MapPost("/test/clients/{clientId}/new-secret", (string clientId) =>
+        {
+            if (!state.Clients.TryGetValue(clientId, out var client))
+            {
+                return Results.NotFound();
+            }
+            state.Clients[clientId] = new RegisteredClient
+            {
+                ClientId = client.ClientId,
+                ClientSecret = ProviderState.NewToken(),
+                RedirectUris = client.RedirectUris,
+                Paired = client.Paired
+            };
+            return Results.NoContent();
+        });
     }
 
     private static Dictionary<string, object> Discovery(ProviderState state, string issuer)

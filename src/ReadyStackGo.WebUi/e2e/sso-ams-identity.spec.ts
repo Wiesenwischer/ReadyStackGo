@@ -14,6 +14,7 @@ import { RSGO, api, pickTestUser, screenshots, setLocalPassword, signInWithPassw
  */
 
 const shot = screenshots('ams-identity-anmeldung');
+const shotCredentials = screenshots('registrierung-mit-zugangsdaten');
 
 const AUTHORITY = 'http://test-idp:9090/identity/main/oidc';
 const ADMIN = 'alex';
@@ -55,14 +56,37 @@ test.describe('Single sign-on with the ams.identity template (test identity prov
     await shot(page, 'installation', { docs: 'sso-ams-identity-03-redirect-uri.png' });
     await page.getByTestId('step-primary').click();
 
-    // Register: the built-in template registers with an account. A wrong password is refused,
-    // then the manual way out takes client ID and secret from the provider.
-    await expect(page.getByTestId('credentials-input-registrationName')).toHaveValue(/^localhost-\d+$/);
+    // Register: the built-in template registers with an account. The name of another
+    // installation and a wrong password are refused, then the manual way out takes client ID and
+    // secret from the provider.
+    const nameField = page.getByTestId('credentials-input-registrationName');
+    await expect(nameField).toHaveValue(/^localhost-\d+$/);
+    const suggested = await nameField.inputValue();
+    await shotCredentials(page, 'sso-lauf-registrieren-leer');
     await page.getByTestId('credentials-input-username').fill('alex.admin');
+    await page.getByTestId('credentials-input-password').fill('alex-admin-password');
+    await nameField.fill('taken.example.com');
+    await page.getByTestId('credentials-register').click();
+    await expect(page.getByTestId('credentials-error')).toContainText('The name taken.example.com is already taken');
+    await expect(page.getByText('Already registered by another installation.')).toBeVisible();
+    // Other errors keep the input, the password included.
+    await expect(page.getByTestId('credentials-input-password')).toHaveValue('alex-admin-password');
+    await shotCredentials(page, 'sso-lauf-registrieren-fehler-name-vergeben');
+    await nameField.fill(suggested);
+    await expect(page.getByText('Already registered by another installation.')).toHaveCount(0);
+
     await page.getByTestId('credentials-input-password').fill('wrong-password');
     await page.getByTestId('credentials-register').click();
     await expect(page.getByTestId('credentials-error')).toContainText('ams.identity rejected the account name or password');
     await expect(page.getByTestId('credentials-input-password')).toHaveValue('');
+    await shotCredentials(page, 'sso-lauf-registrieren-fehler-zugangsdaten');
+
+    // The manual way out and back to the registration with an account.
+    await page.getByTestId('credentials-manual').click();
+    await expect(page.getByTestId('client-id')).toBeVisible();
+    await shotCredentials(page, 'sso-lauf-registrieren-von-hand');
+    await page.getByTestId('credentials-automatic').click();
+    await expect(page.getByTestId('credentials-register')).toBeVisible();
     await page.getByTestId('credentials-manual').click();
     await page.getByTestId('client-id').fill('rsgo-manual');
     await page.getByTestId('client-secret').fill('e2e-manual-secret');

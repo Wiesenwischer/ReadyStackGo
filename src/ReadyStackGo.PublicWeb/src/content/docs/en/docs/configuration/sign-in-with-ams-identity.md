@@ -77,6 +77,10 @@ Then run the **test sign-in**. ReadyStackGo shows what arrived:
 
 After a passing test sign-in you can **enable** the provider. The sign-in page then offers **Sign in with ams.identity**.
 
+## Reconnect
+
+If ams.identity rejects the client ID and secret of a provider that registered itself, for example because the client was removed or changed there, the provider shows **Reconnect needed** in the list and on its page. Choose **Reconnect** and enter an account that may manage deployments once more. ReadyStackGo renews the same registration (its name cannot be changed there) and receives a new client ID and secret. They take effect right away; if this provider is your only way to sign in, they take effect after a successful test sign-in. Without such an account, **Enter client ID and secret instead** turns the provider into a manually registered one.
+
 ![Sign-in page with ams.identity](/images/docs/sso-ams-identity-05-login.png)
 
 Keep a way in that does not depend on the provider: a system administrator with a local password, or the [emergency access](/en/docs/configuration/single-sign-on/#emergency-access) from the container.

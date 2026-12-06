@@ -204,6 +204,26 @@ public class OidcSignInIntegrationTests : IAsyncLifetime
         provider.LastResult!.Passed.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(RegistrationKinds.AmsIdentity, true)]
+    [InlineData("AMS-Identity", true)]
+    [InlineData("Pairing", true)]
+    [InlineData("no-such-kind", false)]
+    [InlineData(RegistrationKinds.Manual, false)]
+    public async Task Challenge_RevokedClient_SetsReconnectNeeded_OnlyForKindsThatObtainTheirCredentials(string registration, bool reconnectNeeded)
+    {
+        // E4: the kind decides, compared without case; an unknown kind behaves like manual.
+        await _ctx.AddProviderAsync(registration: registration);
+        await RevokeAsync(TestIdentityProviderHost.ManualClientId);
+
+        var (final, _) = await Browser.NavigateAsync($"{BaseUrl}/api/auth/oidc/oidc/challenge");
+
+        final.Should().Be($"{BaseUrl}/login?error={OidcSignInErrors.ProviderRejected}");
+        var provider = await _ctx.OidcSettings.GetByNameAsync("oidc");
+        provider!.ReconnectNeeded.Should().Be(reconnectNeeded);
+        provider.LastResult!.Passed.Should().BeFalse();
+    }
+
     [Fact]
     public async Task Callback_DisabledAccount_IsRejected()
     {

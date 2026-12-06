@@ -196,7 +196,10 @@ public class SetupSessionDto
     /// <summary>Credentials were obtained by a registration in this session.</summary>
     public bool RegisteredInSession { get; set; }
 
-    /// <summary>A Reconnect of a paired provider took the new credentials over right away.</summary>
+    /// <summary>
+    /// A Reconnect took the new credentials over right away: after a pairing whose client check
+    /// passed, or after a registration with entered credentials (E7).
+    /// </summary>
     public bool AdoptedAfterPairing { get; set; }
 
     /// <summary>The session holds a connection the existing provider has not taken over (it waits for a test sign-in).</summary>

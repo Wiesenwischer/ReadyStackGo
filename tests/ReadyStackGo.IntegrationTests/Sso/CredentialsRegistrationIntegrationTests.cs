@@ -181,4 +181,176 @@ public class CredentialsRegistrationIntegrationTests : IAsyncLifetime
         provider.Template.Should().Be(TemplateId);
         provider.RegisteredAs.Should().BeNull();
     }
+
+    // ------------------------------------------------------------------ Reconnect (E4, E7, E17, E18)
+
+    private static string ClientId => $"rsgo:{RegistrationName}:web";
+
+    /// <summary>Adds the provider through "Add provider": register, checks, test sign-in, save.</summary>
+    private async Task SetUpProviderAsync(bool enabled = true)
+    {
+        var id = await SessionReadyToRegisterAsync();
+        await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/registration", new { inputs = Inputs() }));
+        await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/checks"));
+        var start = await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/test-sign-in"));
+        await Browser.SignInThroughAsync(start.GetProperty("url").GetString()!, "alex");
+        await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/save", new { enabled }));
+    }
+
+    /// <summary>The client gets a new secret at the test provider, as if it was changed there.</summary>
+    private async Task ChangeSecretAtTheProviderAsync()
+    {
+        using var idp = _ctx.Idp.CreateBrowserClient();
+        (await idp.PostAsync($"test/clients/{Uri.EscapeDataString(ClientId)}/new-secret", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    private async Task<JsonElement> ProviderDtoAsync() =>
+        (await Expect(Browser.GetAsync("/api/settings/oidc"))).GetProperty("providers").EnumerateArray()
+            .Single(p => p.GetProperty("name").GetString() == ProviderName);
+
+    private async Task<string> ReconnectSessionAsync() =>
+        (await Expect(Browser.PostJsonAsync("/api/settings/oidc/setup", new { provider = ProviderName }))).GetProperty("id").GetString()!;
+
+    [Fact]
+    public async Task ProviderList_DescribesTheRegistration()
+    {
+        await SetUpProviderAsync();
+
+        var dto = await ProviderDtoAsync();
+
+        dto.GetProperty("registeredAutomatically").GetBoolean().Should().BeTrue();
+        dto.GetProperty("registrationInteraction").GetString().Should().Be("credentials");
+        dto.GetProperty("registeredAs").GetString().Should().Be(RegistrationName);
+        dto.GetProperty("isPaired").GetBoolean().Should().BeFalse("isPaired stays for pairing only, so no Connect button appears");
+    }
+
+    [Fact]
+    public async Task SignIn_ClientChangedAtTheProvider_SetsReconnectNeeded()
+    {
+        await SetUpProviderAsync();
+        await ChangeSecretAtTheProviderAsync();
+        _ctx.AddUser("alex", "alex@example.com", systemAdmin: false, password: "LocalPassword123!");
+
+        using var signIn = _ctx.NewBrowser();
+        var final = await signIn.SignInThroughAsync($"{BaseUrl}/api/auth/oidc/{ProviderName}/challenge", "alex");
+
+        final.Should().Be($"{BaseUrl}/login?error={OidcSignInErrors.ProviderRejected}");
+        (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!.ReconnectNeeded.Should().BeTrue();
+        (await ProviderDtoAsync()).GetProperty("reconnectNeeded").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Reconnect_RenewsTheSameRegistration_TakesItOverRightAway_AndTheSignInWorksAgain()
+    {
+        await SetUpProviderAsync();
+        await ChangeSecretAtTheProviderAsync();
+        _ctx.AddUser("alex", "alex@example.com", systemAdmin: false, password: "LocalPassword123!");
+        using (var failing = _ctx.NewBrowser())
+        {
+            await failing.SignInThroughAsync($"{BaseUrl}/api/auth/oidc/{ProviderName}/challenge", "alex");
+        }
+        var before = (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!;
+        before.ReconnectNeeded.Should().BeTrue();
+
+        var id = await ReconnectSessionAsync();
+        // Another name from the browser does not count: Reconnect renews the registration of this provider.
+        var session = (await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/registration",
+            new { inputs = Inputs(name: "another-name") }))).GetProperty("session");
+
+        session.GetProperty("clientId").GetString().Should().Be(ClientId);
+        session.GetProperty("registeredAs").GetString().Should().Be(RegistrationName);
+        session.GetProperty("adoptedAfterPairing").GetBoolean().Should().BeTrue();
+        var after = (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!;
+        after.ClientId.Should().Be(ClientId);
+        after.ClientSecret.Should().NotBe(before.ClientSecret);
+        after.ReconnectNeeded.Should().BeFalse();
+        after.RegisteredAs.Should().Be(RegistrationName);
+        after.Registration.Should().Be(RegistrationKinds.AmsIdentity);
+
+        using var later = _ctx.NewBrowser();
+        (await later.SignInThroughAsync($"{BaseUrl}/api/auth/oidc/{ProviderName}/challenge", "alex")).Should().StartWith($"{BaseUrl}/oidc-callback#token=");
+        (await File.ReadAllTextAsync(_ctx.OidcConfigFile)).Should().NotContain(AdminPassword).And.NotContain("another-name");
+    }
+
+    [Fact]
+    public async Task Reconnect_AsTheOnlySignInOfTheUser_TakesEffectOnlyAfterTheTestSignIn()
+    {
+        await SetUpProviderAsync();
+        var before = (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!;
+        // An administrator without password who signs in only through this provider.
+        Browser.Token = _ctx.AddUser("solo", "solo@example.com", systemAdmin: true, link: (ProviderName, "sub-solo"));
+
+        var id = await ReconnectSessionAsync();
+        var session = (await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/registration", new { inputs = Inputs() })))
+            .GetProperty("session");
+
+        session.GetProperty("adoptedAfterPairing").GetBoolean().Should().BeFalse();
+        session.GetProperty("connectionPending").GetBoolean().Should().BeTrue();
+        (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!.ClientSecret.Should().Be(before.ClientSecret);
+
+        await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/checks"));
+        var start = await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/test-sign-in"));
+        await Browser.SignInThroughAsync(start.GetProperty("url").GetString()!, "alex");
+
+        (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!.ClientSecret.Should().NotBe(before.ClientSecret);
+    }
+
+    [Fact]
+    public async Task Reconnect_ConnectionChangedElsewhere_IsNotTakenOver()
+    {
+        await SetUpProviderAsync();
+        var id = await ReconnectSessionAsync();
+        var elsewhere = (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!;
+        elsewhere.Scopes = "openid profile email offline_access";
+        await _ctx.OidcSettings.UpdateAsync(elsewhere);
+
+        var session = (await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/registration", new { inputs = Inputs() })))
+            .GetProperty("session");
+
+        session.GetProperty("adoptedAfterPairing").GetBoolean().Should().BeFalse();
+        session.GetProperty("providerChangedElsewhere").GetBoolean().Should().BeTrue();
+        (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!.ClientSecret.Should().Be(elsewhere.ClientSecret);
+    }
+
+    [Fact]
+    public async Task Reconnect_OfADisabledProvider_TakesOver_ButEnablingStillNeedsATestSignIn()
+    {
+        await SetUpProviderAsync(enabled: false);
+        var before = (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!;
+
+        var id = await ReconnectSessionAsync();
+        var session = (await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/registration", new { inputs = Inputs() })))
+            .GetProperty("session");
+
+        session.GetProperty("adoptedAfterPairing").GetBoolean().Should().BeTrue();
+        var after = (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!;
+        after.ClientSecret.Should().NotBe(before.ClientSecret);
+        after.Enabled.Should().BeFalse();
+        (await ProviderDtoAsync()).GetProperty("hasPassedTestSignIn").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Reconnect_ManualWayOut_LeavesAManuallyRegisteredProvider_AfterTheTestSignIn()
+    {
+        await SetUpProviderAsync();
+
+        var id = await ReconnectSessionAsync();
+        await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/registration", new
+        {
+            clientId = TestIdentityProviderHost.ManualClientId,
+            clientSecret = TestIdentityProviderHost.ManualClientSecret
+        }));
+        (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!.Registration.Should().Be(RegistrationKinds.AmsIdentity,
+            "an enabled provider keeps its connection until the test sign-in passed");
+        await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/checks"));
+        var start = await Expect(Browser.PostJsonAsync($"/api/settings/oidc/setup/{id}/test-sign-in"));
+        await Browser.SignInThroughAsync(start.GetProperty("url").GetString()!, "alex");
+
+        var provider = (await _ctx.OidcSettings.GetByNameAsync(ProviderName))!;
+        provider.Registration.Should().Be(RegistrationKinds.Manual);
+        provider.RegisteredAs.Should().BeNull();
+        var dto = await ProviderDtoAsync();
+        dto.GetProperty("registeredAutomatically").GetBoolean().Should().BeFalse();
+        dto.GetProperty("registrationInteraction").GetString().Should().Be("manualEntry");
+    }
 }

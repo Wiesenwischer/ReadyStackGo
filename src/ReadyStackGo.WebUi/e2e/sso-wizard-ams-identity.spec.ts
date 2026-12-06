@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { RSGO, api, pickTestUser, screenshots, signOut } from './helpers/sso';
+import { IDP, RSGO, api, pickTestUser, screenshots, setLocalPassword, signInWithPassword, signOut } from './helpers/sso';
 
 /**
  * Setup wizard with the built-in template "ams.identity" against the test identity provider
@@ -91,5 +91,62 @@ test.describe('Setup wizard with ams.identity (test identity provider)', () => {
 
     await page.goto('/profile');
     await expect(page.getByTestId('linked-ams-identity')).toBeVisible();
+  });
+
+  test('provider page: a client changed at ams.identity needs a Reconnect, which registers again with an account', async ({ page }) => {
+    // The wizard registered rsgo:<registration name>:web; the name is suggested from the address.
+    const registrationName = `localhost-${new URL(RSGO).port || '80'}`;
+    const clientId = `rsgo:${registrationName}:web`;
+
+    // The client gets a new secret at the provider: the next sign-in is rejected (invalid_client).
+    const changed = await fetch(`${IDP}/test/clients/${encodeURIComponent(clientId)}/new-secret`, { method: 'POST' });
+    expect(changed.status).toBe(204);
+    await signOut(page);
+    await page.getByTestId('sign-in-with-ams-identity').click();
+    await pickTestUser(page, 'Alex Verified');
+    await page.waitForURL(/\/login\?error=/);
+
+    // The administrator has no local password yet: the emergency access gives one.
+    expect(setLocalPassword('alex', 'AmsIdentity123')).toContain("local password set for user 'alex'");
+    await signInWithPassword(page, 'alex', 'AmsIdentity123');
+
+    await page.goto('/settings/oidc');
+    const row = page.getByTestId('provider-ams-identity');
+    await expect(row).toContainText('Reconnect needed');
+    await expect(row).toContainText('the client was probably removed or changed');
+    await expect(row.getByRole('button', { name: 'Reconnect' })).toBeVisible();
+
+    await page.goto('/settings/oidc/providers/ams-identity');
+    await expect(page.getByTestId('reconnect-needed')).toContainText('The client was probably removed or changed there');
+    const connection = page.getByTestId('connection-card');
+    await expect(connection).toContainText('Registered automatically by the ams.identity template');
+    await expect(connection).toContainText(`as ${registrationName}`);
+    await expect(connection).toContainText(clientId);
+    await shot(page, 'sso-provider-ams-identity');
+
+    // Reconnect: the same registration is renewed, its name is only readable.
+    await page.getByTestId('provider-reconnect').click();
+    const card = page.getByTestId('reconnect-card');
+    await expect(card).toContainText('Register again at ams.identity');
+    await expect(page.getByTestId('credentials-input-registrationName')).toHaveValue(registrationName);
+    await expect(page.getByTestId('credentials-input-registrationName')).toHaveAttribute('readonly', '');
+    await page.getByTestId('credentials-input-username').fill('alex.admin');
+    await page.getByTestId('credentials-input-password').fill('alex-admin-password');
+    await shot(page, 'sso-provider-ams-identity-reconnect', { dark: true });
+    await page.getByTestId('credentials-register').click();
+
+    // Not the only way in (local password): the new credentials are active right away.
+    await expect(page.getByTestId('credentials-registered')).toContainText('Registered again at ams.identity');
+    await expect(page.getByTestId('credentials-registered')).toContainText('active already');
+    await expect(page.getByTestId('reconnect-needed')).toHaveCount(0);
+    // A full-page picture of a scrolled page draws the fixed header in the middle.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot(page, 'sso-provider-ams-identity-neu-registriert');
+
+    // The login page signs in through the provider again.
+    await signOut(page);
+    await page.getByTestId('sign-in-with-ams-identity').click();
+    await pickTestUser(page, 'Alex Verified');
+    await page.waitForURL((url) => !url.pathname.startsWith('/login') && !url.pathname.startsWith('/oidc-callback'));
   });
 });

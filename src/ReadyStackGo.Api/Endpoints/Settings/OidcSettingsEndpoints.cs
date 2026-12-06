@@ -30,7 +30,18 @@ public class OidcProviderSettingsDto
     /// <summary>The redirect URI to register at the provider; null while no base URL is set.</summary>
     public string? RedirectUri { get; set; }
     public string Registration { get; set; } = string.Empty;
+
+    /// <summary>Only for the kind pairing, so a UI that offers Reconnect by pairing shows no wrong button.</summary>
     public bool IsPaired { get; set; }
+
+    /// <summary>True if the registration kind obtained the credentials itself (pairing, ams-identity); unknown kinds: false.</summary>
+    public bool RegisteredAutomatically { get; set; }
+
+    /// <summary>Interaction of the registration kind: manualEntry, connect or credentials.</summary>
+    public string RegistrationInteraction { get; set; } = "manualEntry";
+
+    /// <summary>Name of the registration at the provider, e.g. rsgo:&lt;name&gt; (E8); null if none.</summary>
+    public string? RegisteredAs { get; set; }
     public DateTime? PairedAt { get; set; }
     public string? PairedBy { get; set; }
     public bool TrustUnverifiedEmail { get; set; }
@@ -91,6 +102,7 @@ public class GetOidcSettingsEndpoint : EndpointWithoutRequest<OidcSettingsDto>
         foreach (var p in providers)
         {
             var template = _templates.GetTemplate(p.Template);
+            var kind = _setup.FindMethod(p.Registration);
             list.Add(new OidcProviderSettingsDto
             {
                 Name = p.Name,
@@ -106,6 +118,9 @@ public class GetOidcSettingsEndpoint : EndpointWithoutRequest<OidcSettingsDto>
                 RedirectUri = baseUrl == null ? null : BaseUrlRules.ProviderRedirectUri(baseUrl, p.Name),
                 Registration = p.Registration,
                 IsPaired = p.IsPaired,
+                RegisteredAutomatically = kind?.ObtainsCredentials ?? false,
+                RegistrationInteraction = IdentityProviderTemplateDto.InteractionName(kind?.Interaction),
+                RegisteredAs = p.RegisteredAs,
                 PairedAt = p.PairedAt,
                 PairedBy = p.PairedBy,
                 TrustUnverifiedEmail = p.TrustUnverifiedEmail,
@@ -534,7 +549,7 @@ public class SetupRegistrationEndpoint : SetupSessionEndpointBase<RegistrationRe
             }
             if (req.Inputs != null)
             {
-                await Setup.RegisterWithInputsAsync(session, req.Inputs, ct);
+                await Setup.RegisterWithInputsAsync(session, req.Inputs, user, ct);
             }
             else
             {
