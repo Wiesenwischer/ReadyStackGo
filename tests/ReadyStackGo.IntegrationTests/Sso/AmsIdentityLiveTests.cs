@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using ReadyStackGo.Application.Services.IdentityProviders;
 using ReadyStackGo.Application.Services.Oidc;
 using ReadyStackGo.Infrastructure.Security.IdentityProviders;
+using Xunit.Abstractions;
 
 namespace ReadyStackGo.IntegrationTests.Sso;
 
@@ -22,8 +23,15 @@ namespace ReadyStackGo.IntegrationTests.Sso;
 /// registered for http://localhost:5000, <c>RSGO_LIVE_AMS_IDENTITY_BASE_URL</c>: the provider
 /// accepts the authorization request ReadyStackGo builds (client, redirect URI, scopes).</item>
 /// </list>
-/// The sign-in itself is a browser test: e2e/live-ams-identity.spec.ts. It also tells from which
-/// source the claims came (id token or UserInfo).
+/// The registration with an account (plan E21, stage 2) needs <c>RSGO_LIVE_AMS_IDENTITY_ADMIN_USERNAME</c>
+/// and <c>…_ADMIN_PASSWORD</c> (right ManageDeployments): it registers under
+/// <c>RSGO_LIVE_AMS_IDENTITY_REGISTRATION_NAME</c> (default rsgo-live-test), renews the same
+/// registration on a second run and lets the provider accept the authorization request of that
+/// client. With <c>RSGO_LIVE_AMS_IDENTITY_PROBE_BASE_URL</c> a probe registers under
+/// <c>&lt;name&gt;-probe</c> with a base URL the tenant should refuse, writes the answer to the test
+/// log and deletes the probe again.
+/// The sign-in itself is a browser test: e2e/live-wizard-ams-identity.spec.ts and
+/// e2e/live-ams-identity.spec.ts. They also tell from which source the claims came.
 /// </summary>
 [Trait("Category", "Live")]
 public class AmsIdentityLiveTests
@@ -31,6 +39,14 @@ public class AmsIdentityLiveTests
     public const string AuthorityVariable = "RSGO_LIVE_AMS_IDENTITY_AUTHORITY";
     public const string ClientIdVariable = "RSGO_LIVE_AMS_IDENTITY_CLIENT_ID";
     public const string BaseUrlVariable = "RSGO_LIVE_AMS_IDENTITY_BASE_URL";
+    public const string AdminUsernameVariable = "RSGO_LIVE_AMS_IDENTITY_ADMIN_USERNAME";
+    public const string AdminPasswordVariable = "RSGO_LIVE_AMS_IDENTITY_ADMIN_PASSWORD";
+    public const string RegistrationNameVariable = "RSGO_LIVE_AMS_IDENTITY_REGISTRATION_NAME";
+    public const string ProbeBaseUrlVariable = "RSGO_LIVE_AMS_IDENTITY_PROBE_BASE_URL";
+
+    private readonly ITestOutputHelper _output;
+
+    public AmsIdentityLiveTests(ITestOutputHelper output) => _output = output;
 
     private const string TemplateId = "ams-identity";
     private const string ProviderName = "ams-identity";
@@ -94,6 +110,123 @@ public class AmsIdentityLiveTests
             $"Set {AuthorityVariable} and {ClientIdVariable} (and {BaseUrlVariable} if the redirect URI was registered for another address than {TestIdentityProviderHost.RsgoBaseUrl}).");
         var baseUrl = (Variable(BaseUrlVariable) ?? TestIdentityProviderHost.RsgoBaseUrl).TrimEnd('/');
 
+        await AssertTheProviderAcceptsTheAuthorizationRequestAsync(authority!, clientId!, baseUrl);
+    }
+
+    /// <summary>
+    /// Stage 2 of the registration with credentials (E21): an account that may manage deployments
+    /// registers this installation, a second registration renews the same one (the own redirect
+    /// URI is recognized as E12 compares it), and the provider accepts the authorization request
+    /// of the registered client.
+    /// </summary>
+    [SkippableFact]
+    public async Task Stage2_TheRegistration_WithAnAccount_RegistersAndRenewsTheSameClient()
+    {
+        var authority = Variable(AuthorityVariable);
+        var username = Variable(AdminUsernameVariable);
+        var password = Variable(AdminPasswordVariable);
+        Skip.If(authority == null || username == null || password == null,
+            $"Set {AuthorityVariable}, {AdminUsernameVariable} and {AdminPasswordVariable} (an account with the right ManageDeployments).");
+        var name = Variable(RegistrationNameVariable) ?? "rsgo-live-test";
+        var baseUrl = (Variable(BaseUrlVariable) ?? TestIdentityProviderHost.RsgoBaseUrl).TrimEnd('/');
+
+        var first = await RegisterAsync(authority!, username!, password!, name, baseUrl);
+        first.ClientId.Should().Be($"rsgo:{name}:web");
+        first.ClientSecret.Should().NotBeNullOrEmpty();
+        first.RegistrationName.Should().Be(name);
+
+        var second = await RegisterAsync(authority!, username!, password!, name, baseUrl);
+        second.ClientId.Should().Be(first.ClientId, "a second registration from the same address renews the own one");
+        second.ClientSecret.Should().NotBeNullOrEmpty();
+
+        await AssertTheProviderAcceptsTheAuthorizationRequestAsync(authority!, second.ClientId, baseUrl);
+    }
+
+    /// <summary>
+    /// The probe of E21: a base URL the tenant should refuse (e.g. http:// outside loopback). The
+    /// answer is written to the test log; the test only demands a message instead of an unhandled
+    /// exception. Afterwards the probe is deleted, even if it failed: 404 means the tenant created
+    /// nothing, any other answer than 2xx fails the test so that a leftover shows.
+    /// </summary>
+    [SkippableFact]
+    public async Task Stage2_Probe_ARefusedRedirectUri_IsReported_AndDeletedAgain()
+    {
+        var authority = Variable(AuthorityVariable);
+        var username = Variable(AdminUsernameVariable);
+        var password = Variable(AdminPasswordVariable);
+        var probeBaseUrl = Variable(ProbeBaseUrlVariable);
+        Skip.If(authority == null || username == null || password == null || probeBaseUrl == null,
+            $"Set {AuthorityVariable}, {AdminUsernameVariable}, {AdminPasswordVariable} and {ProbeBaseUrlVariable}.");
+        var name = $"{Variable(RegistrationNameVariable) ?? "rsgo-live-test"}-probe";
+
+        try
+        {
+            var client = await RegisterAsync(authority!, username!, password!, name, probeBaseUrl!.TrimEnd('/'));
+            _output.WriteLine($"Probe with {probeBaseUrl}: accepted, client {client.ClientId}.");
+        }
+        catch (ClientRegistrationException ex)
+        {
+            _output.WriteLine($"Probe with {probeBaseUrl}: {ex.Code}, {ex.Title}: {ex.Message}");
+            ex.Message.Should().NotBeNullOrWhiteSpace();
+        }
+        finally
+        {
+            var status = await DeleteDeploymentAsync(authority!, username!, password!, $"rsgo:{name}");
+            _output.WriteLine($"Deleting rsgo:{name}: {(int)status}");
+            (status == HttpStatusCode.NotFound || (int)status is >= 200 and < 300).Should().BeTrue(
+                $"the probe must not stay at the tenant; deleting it answered {(int)status}");
+        }
+    }
+
+    private static async Task<RegisteredClient> RegisterAsync(string authority, string username, string password, string name, string baseUrl)
+    {
+        var method = new AmsIdentityRegistrationMethod(
+            new AmsIdentityManagementClient(new RealHttpClientFactory(), NullLogger<AmsIdentityManagementClient>.Instance),
+            NullLogger<AmsIdentityRegistrationMethod>.Instance);
+        var context = new RegistrationContext(authority, ProviderName, "ReadyStackGo (live test)", baseUrl,
+            $"{baseUrl}/api/auth/oidc/{ProviderName}/callback", $"{baseUrl}/api/sso/registration/callback", "state",
+            new RegistrationInputValues(new Dictionary<string, string>
+            {
+                ["username"] = username,
+                ["password"] = password,
+                ["registrationName"] = name
+            }));
+        var start = await method.StartAsync(context, CancellationToken.None);
+        return start.Client ?? throw new InvalidOperationException("The registration returned no client.");
+    }
+
+    /// <summary>
+    /// Deletes a deployment with a token of the password grant (only the test code deletes,
+    /// never the kind, E23). Its own client without redirects, because the password goes along.
+    /// </summary>
+    private static async Task<HttpStatusCode> DeleteDeploymentAsync(string authority, string username, string password, string deploymentId)
+    {
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
+        var discovery = JsonDocument.Parse(await http.GetStringAsync($"{authority.TrimEnd('/')}/.well-known/openid-configuration")).RootElement;
+        var tokenEndpoint = discovery.GetProperty("token_endpoint").GetString()!;
+        using var token = await http.PostAsync(tokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "password",
+            ["client_id"] = "ams.identity:cli",
+            ["username"] = username,
+            ["password"] = password
+        }));
+        token.EnsureSuccessStatusCode();
+        var accessToken = JsonDocument.Parse(await token.Content.ReadAsStringAsync()).RootElement.GetProperty("access_token").GetString();
+
+        var tenant = AmsIdentityManagementClient.TenantAddress(authority)!;
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"{tenant}/api/v5/deployments/{Uri.EscapeDataString(deploymentId)}");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await http.SendAsync(request);
+        return response.StatusCode;
+    }
+
+    /// <summary>
+    /// The challenge of the sign-in page with this client: the provider must accept client and
+    /// redirect URI (RFC 6749, 4.1.2.1: otherwise it reports the error itself instead of redirecting).
+    /// </summary>
+    private static async Task AssertTheProviderAcceptsTheAuthorizationRequestAsync(string authority, string clientId, string baseUrl)
+    {
         await using var ctx = await StartAsync();
         var template = ctx.Services.GetRequiredService<IIdentityProviderTemplateCatalog>().GetTemplate(TemplateId)!;
         await ctx.SystemConfig.SetBaseUrlAsync(baseUrl);
@@ -101,8 +234,8 @@ public class AmsIdentityLiveTests
         {
             Name = ProviderName,
             DisplayName = template.ProviderDisplayName ?? template.Name,
-            Authority = authority!,
-            ClientId = clientId!,
+            Authority = authority,
+            ClientId = clientId,
             // The secret is not sent to the authorization endpoint; the token exchange needs it.
             ClientSecret = null,
             Scopes = template.Scopes,

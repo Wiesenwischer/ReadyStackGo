@@ -12,7 +12,7 @@ export interface SetupStep {
 
 /** Template data the steps depend on (before a session exists only the template is known). */
 export interface StepSource {
-  /** "credentials" shows the step "Register" (for now with client ID and secret, a manual registration). */
+  /** "credentials" shows the step "Register" with the inputs of the kind, e.g. account and password. */
   interaction: RegistrationInteraction;
   hasFixedAuthority: boolean;
 }

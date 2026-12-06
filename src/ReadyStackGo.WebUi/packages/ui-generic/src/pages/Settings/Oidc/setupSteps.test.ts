@@ -8,6 +8,7 @@ import {
   isValidProviderName,
   redirectUriFor,
   setupSteps,
+  stepSourceOf,
   testBadge,
 } from "./setupSteps";
 
@@ -221,5 +222,37 @@ describe("connectionChanges", () => {
       authority: false,
       client: false,
     });
+  });
+});
+
+describe("setupSteps with entered credentials (ams.identity)", () => {
+  it("asks for the provider address and registers with an account: six steps", () => {
+    expect(setupSteps({ interaction: "credentials", hasFixedAuthority: false }).map((s) => s.id)).toEqual([
+      "template",
+      "provider",
+      "installation",
+      "register",
+      "test",
+      "save",
+    ]);
+  });
+
+  it("takes the interaction and the open address from the session", () => {
+    const amsIdentity = generic({
+      templateId: "ams-identity",
+      registrationKind: "ams-identity",
+      interaction: "credentials",
+      template: { ...generic().template!, id: "ams-identity", name: "ams.identity", registrationKind: "ams-identity", interaction: "credentials" },
+    });
+
+    expect(stepSourceOf(amsIdentity)).toEqual({ interaction: "credentials", hasFixedAuthority: false });
+  });
+
+  it("the manual way out continues with a client ID only", () => {
+    const fallback = generic({ interaction: "credentials", manualFallback: true });
+
+    expect(canContinue("register", fallback, { clientId: "" })).toBe(false);
+    expect(canContinue("register", fallback, { clientId: "   " })).toBe(false);
+    expect(canContinue("register", fallback, { clientId: "rsgo-manual" })).toBe(true);
   });
 });

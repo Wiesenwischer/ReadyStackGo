@@ -160,8 +160,9 @@ internal static partial class AmsIdentityManagement
             {
                 return Results.Text("The registration has no service 'web'.", statusCode: 400);
             }
-            if (!string.Equals(web.Type, "Server", StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(web.BrowserFlow, "Code", StringComparison.OrdinalIgnoreCase))
+            // Ordinal, in the spelling of the library (plan E19): a kind that writes "server" shows up here.
+            if (!string.Equals(web.Type, "Server", StringComparison.Ordinal) ||
+                !string.Equals(web.BrowserFlow, "Code", StringComparison.Ordinal))
             {
                 return Results.Text("The service 'web' must be of type Server with browser flow Code.", statusCode: 400);
             }

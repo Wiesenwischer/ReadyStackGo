@@ -461,4 +461,80 @@ public class OidcSettingsServiceTests : IDisposable
     }
 
     #endregion
+
+    #region Name of the registration (registeredAs, plan E8)
+
+    private static OidcProviderSettings AmsIdentityProvider(string? registeredAs = "rsgo.example.com")
+    {
+        var provider = NewProvider("ams-identity");
+        provider.Template = "ams-identity";
+        provider.Registration = RegistrationKinds.AmsIdentity;
+        provider.RequirePar = false;
+        provider.PairedBy = null;
+        provider.RegisteredAs = registeredAs;
+        return provider;
+    }
+
+    [Fact]
+    public async Task Add_RegisteredAs_RoundTripsAndIsWrittenToTheFile()
+    {
+        await _sut.AddAsync(AmsIdentityProvider());
+
+        var read = (await _sut.GetByNameAsync("ams-identity"))!;
+        read.RegisteredAs.Should().Be("rsgo.example.com");
+        read.Registration.Should().Be(RegistrationKinds.AmsIdentity);
+        read.PairedBy.Should().BeNull("the account name is never stored");
+        (await File.ReadAllTextAsync(OidcFile)).Should().Contain("\"registeredAs\": \"rsgo.example.com\"");
+    }
+
+    [Fact]
+    public async Task GetAll_EntryWithoutRegisteredAs_ReadsNull()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(OidcFile)!);
+        await File.WriteAllTextAsync(OidcFile,
+            """{"providers":[{"name":"wysch","displayName":"WYSCH","authority":"https://a","clientId":"c","enabled":true,"registration":"pairing"}]}""");
+
+        var provider = (await _sut.GetByNameAsync("wysch"))!;
+
+        provider.RegisteredAs.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Update_OtherFields_KeepsRegisteredAs()
+    {
+        await _sut.AddAsync(AmsIdentityProvider());
+        var provider = (await _sut.GetByNameAsync("ams-identity"))!;
+        provider.DisplayName = "Renamed";
+        provider.ReconnectNeeded = true;
+
+        await _sut.UpdateAsync(provider);
+
+        (await _sut.GetByNameAsync("ams-identity"))!.RegisteredAs.Should().Be("rsgo.example.com");
+    }
+
+    [Fact]
+    public async Task Update_RegisteredAsCleared_IsStoredAsNull()
+    {
+        // The manual way out of "Reconnect" turns the provider into a manually registered one (E6).
+        await _sut.AddAsync(AmsIdentityProvider());
+        var provider = (await _sut.GetByNameAsync("ams-identity"))!;
+        provider.Registration = RegistrationKinds.Manual;
+        provider.RegisteredAs = null;
+
+        await _sut.UpdateAsync(provider);
+
+        var read = (await _sut.GetByNameAsync("ams-identity"))!;
+        read.RegisteredAs.Should().BeNull();
+        read.Registration.Should().Be(RegistrationKinds.Manual);
+    }
+
+    [Fact]
+    public void Clone_CopiesRegisteredAs()
+    {
+        var provider = AmsIdentityProvider();
+
+        provider.Clone().RegisteredAs.Should().Be("rsgo.example.com");
+    }
+
+    #endregion
 }
