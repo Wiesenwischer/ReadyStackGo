@@ -2,11 +2,13 @@
 
 Vorhaben #527 · Spezifikation [`docs/specs/registrierung-mit-zugangsdaten.md`](../specs/registrierung-mit-zugangsdaten.md) ·
 Entwurf [`docs/specs/registrierung-mit-zugangsdaten/entwurf/README.md`](../specs/registrierung-mit-zugangsdaten/entwurf/README.md)
-(freigegeben mit dem Merge von PR #528) · Vorgänger: Pläne [`identity-provider-vorlagen.md`](identity-provider-vorlagen.md)
-(#498) und [`ams-identity-anmeldung.md`](ams-identity-anmeldung.md) · Stand der Planung: `origin/main` 5e92e83f, 01.12.2026;
-überarbeitet am 02.12.2026 mit der Antwort von Marcus zur Verwaltungsschnittstelle von ams.identity und am 03.12.2026 mit
-seiner Berichtigung (Rumpf als JSON, Scope `openid`, kodierte Kennungen, Einträge mit Platzhalter, Aufräumen nach der
-Probe; beide Kommentare in #529)
+(freigegeben mit dem Merge von PR #528, um den Wizard erweitert mit dem Merge von PR #530) · Vorgänger: Pläne
+[`identity-provider-vorlagen.md`](identity-provider-vorlagen.md) (#498) und [`ams-identity-anmeldung.md`](ams-identity-anmeldung.md) ·
+Stand der Planung: `origin/main` 5e92e83f, 01.12.2026; überarbeitet am 02.12.2026 mit der Antwort von Marcus zur
+Verwaltungsschnittstelle von ams.identity, am 03.12.2026 mit seiner Berichtigung (Rumpf als JSON, Scope `openid`, kodierte
+Kennungen, Einträge mit Platzhalter, Aufräumen nach der Probe) und am 07.12.2026 um den Weg im Wizard (Entscheidung von
+Marcus vom 03.12.2026, Entwurf #530) und die Abweichungen, die die Umsetzung #531 nennt; alle drei Kommentare in #529.
+Gegen `origin/main` f8230b96 (Code wie 5e92e83f, neu sind nur Entwurf und Spezifikation)
 
 ## 1. Kontext
 
@@ -19,6 +21,9 @@ Secret ab. Registrierungsarten kennen zwei Interaktionen, `ManualEntry` und `Con
 Eingabefelder, ReadyStackGo registriert sich vom Server aus), eine eingebaute Art für ams.identity, die Vorlage
 „ams.identity“ als eingebaute Vorlage wie WYSCH und „Reconnect“ für jeden Provider, dessen Zugangsdaten ReadyStackGo
 selbst geholt hat, entschieden an einer Eigenschaft der Art. Name und Passwort werden einmal benutzt und nie gespeichert.
+Den Wizard (Ersteinrichtung) schließt die Spezifikation aus; Marcus hat am 03.12.2026 entschieden, dass er ams.identity
+anbietet und der erste Administrator ein Konto von dort sein kann (Entwurf, „Von Marcus entschieden“). Heute bietet der
+Wizard nur Vorlagen mit fester Adresse und Kopplung an (`WizardSsoService.cs:95-99`).
 
 ## 2. Ergebnis aus Nutzersicht
 
@@ -37,9 +42,16 @@ selbst geholt hat, entschieden an einer Eigenschaft der Art. Name und Passwort w
 - **Seite des Providers:** Karte „Connection“ mit festen Zeilen und „Registered <Datum> as <Name>“; bei `invalid_client`
   der Hinweis „Reconnect needed“; „Reconnect“ fragt Kontoname und Passwort neu ab, erneuert dieselbe Registrierung und
   zeigt danach „Registered again at ams.identity“.
+- **Wizard (Ersteinrichtung):** Schritt 1 „How do you want to sign in?“ bietet nach „Built-in sign-in“ und WYSCH die
+  Kachel „ams.identity“. Eine Karte „Connect with ams.identity“ fragt Adresse dieser Installation, Adresse von
+  ams.identity, Kontoname, Passwort und Registrierungsnamen ab. „Register and sign in with ams.identity“ registriert und
+  führt ohne weiteren Klick zur Anmeldung bei ams.identity; wer sich dort anmeldet, ist danach erster
+  Systemadministrator, der Provider ist eingeschaltet, und die Anmeldeseite bietet „Sign in with ams.identity“. Scheitert
+  die Registrierung, bleibt die Karte mit dem Grund bedienbar. Einen Ausweg von Hand hat der Wizard nicht; dafür gibt es
+  „Use built-in sign-in instead“.
 - Kontoname und Passwort stehen danach in keiner Datei, keiner Antwort und keinem Protokoll.
 - WYSCH, Generic OIDC und bestehende Provider verhalten sich wie vorher. `IdentityProviderTemplates:Enabled` blendet
-  „ams.identity“ aus.
+  „ams.identity“ aus, auch im Wizard.
 - **Distributionen mit eigener Oberfläche** bekommen API und Typen in `@rsgo/core`; den Schritt bauen sie selbst.
 
 ## 3. Umfang und Nicht-Umfang
@@ -48,12 +60,13 @@ selbst geholt hat, entschieden an einer Eigenschaft der Art. Name und Passwort w
 Name `pairing`; Art `ams-identity` mit den Aufrufen der Verwaltungsschnittstelle; eingebaute Vorlage, `examples/`
 entfällt; Schritt „Register“ mit Zugangsdaten, Ausweg von Hand, Seite des Providers mit „Reconnect“; Feld `registeredAs`
 in `rsgo.oidc.json`; Verwaltungsschnittstelle im Test-Aussteller; Tests auf drei Ebenen; Stufen des Nachweises gegen ein
-echtes ams.identity; Dokumentation (Website de/en, `docs/Architecture`, `docs/Configuration`).
+echtes ams.identity; Dokumentation (Website de/en, `docs/Architecture`, `docs/Configuration`). **Neu (Marcus,
+03.12.2026):** der Weg im Wizard (Ersteinrichtung) mit ams.identity, mit Tests auf drei Ebenen und Anleitung (E24, E25).
 
-**Nicht-Umfang:** alles, was die Spezifikation ausschließt (Zugangsdaten speichern, Client beim Anbieter löschen,
-RFC 7591 als eingebaute Art, Ersteinrichtung, Kopplung beim Anbieter, Oberflächen von Distributionen, Rollen aus Claims,
-Abmeldung beim Anbieter, Lokalisierung); ein Verwaltungs-Client statt eines Kontos (Offene Frage 1); ein eigenes Symbol
-für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.identity.
+**Nicht-Umfang:** alles, was die Spezifikation sonst ausschließt (Zugangsdaten speichern, Client beim Anbieter löschen,
+RFC 7591 als eingebaute Art, Kopplung beim Anbieter, Oberflächen von Distributionen, Rollen aus Claims, Abmeldung beim
+Anbieter, Lokalisierung); ein Ausweg von Hand im Wizard (Entwurf); ein Verwaltungs-Client statt eines Kontos (Offene
+Frage 1); ein eigenes Symbol für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.identity.
 
 ## 4. Entscheidungen, die in diesem Plan stecken
 
@@ -85,7 +98,7 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   Er wird am Provider gespeichert (E8) und ist bei „Reconnect“ fest (Entwurf). `RegisteredClient`
   (`IClientRegistrationMethod.cs:73-78`) bekommt am Ende `string? RegistrationName = null`. `manual` hat
   `ObtainsCredentials` false, `pairing` true, beide `DescribeForm` null. Verworfen: eine eigene Methode neben
-  `StartAsync`; so nutzen Einrichtungslauf und später der Wizard (Spezifikation, „Offene Fragen“) denselben Weg.
+  `StartAsync`; so nutzen Einrichtungslauf und Wizard (E24) denselben Weg.
 - **E2 – Eingaben leben nur für den Aufruf.** `RegistrationContext` bekommt am Ende `RegistrationInputValues? Inputs =
   null`. `RegistrationInputValues` ist eine Klasse, kein Record: `ToString()` nennt nur die Anzahl, damit ein
   protokollierter Kontext (das `ToString()` eines Records listet alle Eigenschaften) keine Werte zeigt. Die Werte stehen
@@ -108,7 +121,9 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   deployments in ams.identity“) und hängen an den Eingaben der Art („account name or password“); Herstellerspezifisches
   gehört nach der Spezifikation in die Art, nicht in die Oberfläche („Vorgaben“). Die Kennung bleibt: Jeder Grund hat
   seinen eigenen Titel, und die Oberfläche leert bei `credentials_rejected` die geheimen Felder. Die Texte sind wörtlich
-  die des Entwurfs. Ebenso kommen die art-spezifischen Texte des Schritts von der Art (`RegistrationTexts`: Satz unter
+  die des Entwurfs, mit einer Ausnahme (neu, 07.12.2026): Den Ausweg am Ende eines Texts („…, or enter a client ID and
+  secret …“) hängt die Oberfläche an, nicht die Art, weil er vom Ort abhängt; im Wizard ist es die integrierte
+  Anmeldung (E14, E25). Ebenso kommen die art-spezifischen Texte des Schritts von der Art (`RegistrationTexts`: Satz unter
   der Überschrift, Satz der Karte bei „Reconnect“, drei Zeilen „What happens“ mit dem Platzhalter `{redirectUri}`, den
   der Server füllt, „Account name and password were not stored.“, „Wrong name or account?“, „No account for this?“,
   „Have an ams.identity account that may manage deployments?“). Allgemeine Texte („Register ReadyStackGo at <Vorlage>“,
@@ -235,7 +250,10 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   | V3 | Client anlegen, Secret lesen | `PUT {tenant}/api/v5/deployments/rsgo%3A<name>/register` mit dem Rumpf unten (`Content-Type: application/json`), danach `GET {tenant}/api/v5/clients/rsgo%3A<name>%3Aweb/client-secret` → das Secret als JSON-String |
   | V4 | eigenen Client erneuern | wie V3, der `PUT` mit `?forceNewSecrets=true`: ams.identity erzeugt neue Secrets für alle Clients des Deployments |
 
-  V2 bis V4 tragen `Authorization: Bearer <access_token aus V1>`. Die Kennungen gehen wie in der Client-Bibliothek durch
+  V2 bis V4 tragen `Authorization: Bearer <access_token aus V1>` und `Accept: application/json`. Antwortet das Lesen
+  des Secrets trotzdem mit `text/plain`, gilt der Text ohne Leerraum am Rand als Secret (aus #531: Die Schnittstelle
+  bietet mehrere Formate an und kann ein Ergebnis aus einer Zeichenkette ohne `Accept` als Text liefern; Risiken). Die
+  Kennungen gehen wie in der Client-Bibliothek durch
   `Uri.EscapeDataString` in die Adresse, `:` also als `%3A`; die übrigen erlaubten Zeichen (`a-z0-9._-`, E10) bleiben,
   wie sie sind. Rumpf des `PUT` mit `homeUrl` = Basis-Adresse und der Redirect-URI des Providers, immer absolut
   (`RegistrationContext.BaseUrl` und `.RedirectUri`, `IClientRegistrationMethod.cs:38-45`); die Werte hier sind die
@@ -305,19 +323,23 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   | Aufruf | Antwort | Kennung |
   |---|---|---|
   | vor V1 | Adresse endet nicht auf `/oidc`; Token-Endpunkt fehlt oder liegt nicht an Schema, Host und Port der Adresse | `registration_failed` |
-  | V1 | `invalid_grant` (400 oder 401), oder 401 ohne `error` | `credentials_rejected` |
+  | V1 | `invalid_grant` oder `invalid_request` (400 oder 401), oder 401 ohne `error` | `credentials_rejected` |
   | V1 | anderer OAuth-Fehler (`invalid_client`, `unauthorized_client`, `unsupported_grant_type` …) | `registration_failed` |
   | V2, V3, V4 | 403 | `not_permitted` |
   | V2 | 404 | keine Registrierung: weiter mit V3 |
   | V2 | 200, fremd (E12) | `registration_name_taken`, kein `PUT` |
   | `PUT` | 400 | `registration_failed` mit dem Grund von ams.identity |
   | jeder | Netzfehler, Zeitüberschreitung, 5xx | `unreachable` |
-  | jeder | alles andere: 3xx, 401 bei V2 bis V4, 404 beim `PUT` oder beim Secret, ein anderer Status, eine Antwort, die sich nicht lesen lässt, kein `access_token`, ein Secret, das kein JSON-String oder leer ist | `registration_failed` |
+  | jeder | alles andere: 3xx, 401 bei V2 bis V4, 404 beim `PUT` oder beim Secret, ein anderer Status, eine Antwort, die sich nicht lesen lässt, kein `access_token`, ein Secret, das weder JSON-String noch `text/plain` ist, oder ein leeres | `registration_failed` |
 
   Ein Abbruch durch den Aufrufer bleibt ein Abbruch. Ein anderer OAuth-Fehler bei V1 heißt, dass der Mandant die
   Anmeldung für `ams.identity:cli` nicht zulässt, nicht, dass Name oder Passwort falsch sind; deshalb nicht
-  `credentials_rejected`. Aus V1 geht nur die Fehlerkennung in die Meldung, nie `error_description`, die den Kontonamen
-  wiederholen könnte. Den Grund eines 400 beim `PUT` zeigt die Meldung als Text, auf 200 Zeichen gekürzt; enthält er
+  `credentials_rejected`. **`invalid_request` (aus #531):** Ein echter Mandant beantwortet ein unbekanntes Konto mit
+  `invalid_request` („The specified username does not exist.“, an einem Mandanten gesehen am 03.12.2026, #531) und ein
+  falsches Passwort mit
+  `invalid_grant`. Die Art baut die Anfrage selbst und prüft die Eingaben vorher (E2), deshalb heißt auch
+  `invalid_request` „abgelehnt“; ein Fehler im eigenen Aufbau der Anfrage fiele im Unit-Test auf (Form von V1, Abschnitt
+  7). Aus V1 geht nur die Fehlerkennung in die Meldung, nie `error_description`, die den Kontonamen wiederholen könnte. Den Grund eines 400 beim `PUT` zeigt die Meldung als Text, auf 200 Zeichen gekürzt; enthält er
   einen der Eingabewerte, entfällt er.
   **Abweichung von Spezifikation und Entwurf (Marcus, 02.12.2026):** Ob ams.identity eine abgelehnte Redirect-URI
   eigens beantwortet, ist nicht bekannt. Bis Stufe 2 von E21 eine solche Antwort zeigt, erscheint sie als
@@ -330,23 +352,34 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   „Already registered by another installation.“ (beide Entwurf); `not_permitted` → Account name „This account may not
   manage deployments.“ (Entwurf: Feld im Fehlerzustand, ohne Text). `registration_failed` hat keinen Rahmen und denselben
   Aufbau, Titel „ams.identity did not register this installation“, Text je nach Fall:
-  - Status: „It answered unexpectedly (<Status>). Try again later, or enter a client ID and secret instead.“
-  - 400 beim `PUT`: „It refused the registration: <Grund>. Check the address of this installation in the step “This
-    installation”, or enter a client ID and secret instead.“ Ohne Grund endet der erste Satz nach „registration“.
-  - anderer OAuth-Fehler bei V1: „It does not allow this sign-in for registrations (<Kennung>). Enter a client ID and
-    secret instead.“
+  - Status: „It answered unexpectedly (<Status>). Try again later.“
+  - 400 beim `PUT`: „It refused the registration: <Grund>. Check the address of this installation.“ Ohne Grund endet
+    der erste Satz nach „registration“.
+  - anderer OAuth-Fehler bei V1: „It does not allow this sign-in for registrations (<Kennung>).“
   - vor V1: „The provider address must end with /oidc, and its token endpoint must be at the same address. Check the
-    provider address, or enter a client ID and secret instead.“
+    provider address.“
+
+  **Ausweg von der Oberfläche (neu, 07.12.2026, noch nicht so in #531):** Die Texte der Art nennen keinen Ausweg; die
+  Oberfläche hängt ihn an, weil er vom Ort abhängt (E3). Im Schritt „Register“ und bei „Reconnect“: bei `not_permitted`
+  an den Satz der Art „It needs the right to manage deployments in ams.identity.“ den Satz „Use another account, or
+  enter a client ID and secret that someone else created.“ (zusammen der Text des Entwurfs; so schon in #531), bei
+  `registration_failed` „You can also enter a client ID and secret instead.“ Im Wizard die Sätze aus E25. Grund: Im
+  Wizard gibt es keine Registrierung von Hand (Entwurf: der Text zu „keine Berechtigung“ endet dort anders, „weil der
+  Wizard keinen Ausweg von Hand hat“), und den Schritt „This installation“, den der Text zum 400 bisher nannte, gibt es
+  weder bei „Reconnect“ noch im Wizard. Eine abgelehnte Redirect-URI (`http://` außerhalb von Loopback, Risiken) ist im
+  Wizard ein naheliegender Fall.
 - **E15 – Vorlage eingebaut.** `git mv` von `examples/identity-provider-templates/ams-identity/template.json` nach
   `src/ReadyStackGo.Infrastructure/Services/IdentityProviders/BuiltIn/ams-identity/template.json` (Embedded Resource wie
   `wysch`, `ReadyStackGo.Infrastructure.csproj:35`). Geändert: `registration.kind` `ams-identity`, `description` „Sign in
-  with ams.identity. Registers itself with an account you enter once.“ (Entwurf). Alles andere bleibt (`order` 20,
-  Adresse vom Nutzer mit Hinweis, `claimsFromUserInfo`, `requirePar`, `requireHttps` und `offerInSetup` `false`, kein
-  `icon.svg`). `examples/identity-provider-templates/` entfällt samt README, weil dort keine Vorlage mehr liegt; die
-  Verweise ziehen mit (Schritt 6). Der Wizard bietet die Vorlage weiter nicht an (`WizardSsoService.cs:95-99`). Wer die
+  with ams.identity. Registers itself with an account you enter once.“ (Entwurf), **`offerInSetup` `true`** (neu,
+  07.12.2026; heute `false`, `template.json:20`) und `setupDescription` mit demselben Text, den der Entwurf auch für die
+  Kachel im Wizard nennt (ohne das Feld nähme der Katalog `description`, `IdentityProviderTemplateCatalog.cs:357`; #531
+  setzt es). Alles andere bleibt (`order` 20, Adresse vom Nutzer mit Hinweis, `claimsFromUserInfo`, `requirePar` und
+  `requireHttps` `false`, kein `icon.svg`). `examples/identity-provider-templates/` entfällt samt README, weil dort keine
+  Vorlage mehr liegt; die Verweise ziehen mit (Schritt 6). Der Wizard bietet die Vorlage an (E24). Wer die
   Beispielvorlage ins Verzeichnis eingebunden hat, ersetzt damit die eingebaute (Regel des Katalogs,
-  `IdentityProviderTemplateCatalog.cs:96-107`) und sieht weiter `manual`, bis er die Einbindung entfernt; die Anleitung
-  sagt das.
+  `IdentityProviderTemplateCatalog.cs:96-107`) und sieht weiter `manual` und im Wizard keine Kachel „ams.identity“
+  (`offerInSetup` `false`), bis er die Einbindung entfernt; die Anleitung sagt das.
 
 ### C. Oberfläche
 
@@ -362,7 +395,9 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   (`FormControls.tsx:18-51`: `disabled`, `readOnly`, `error` ersetzt den Hinweis), geheime mit `type="password"` und
   `autoComplete="new-password"`, die übrigen mit `off`. Ein `<form>` löst mit der Eingabetaste „Register automatically“
   aus, solange der Knopf frei ist. Nach `credentials_rejected` leert die Oberfläche die geheimen Felder; sonst bleiben
-  die Eingaben stehen, bis der Schritt verlassen wird. „Register again“ nach dem Erfolg zeigt das Formular mit leeren
+  die Eingaben stehen, bis der Schritt verlassen wird. **Feldtexte nach einem Fehler (aus #531, nicht im Entwurf):** Der
+  Text unter einem Feld verschwindet, sobald das Feld geändert wird, weil er den ersetzten Wert beschrieb; der Hinweis
+  über den Feldern bleibt bis zum nächsten Versuch. „Register again“ nach dem Erfolg zeigt das Formular mit leeren
   Feldern und dem Vorschlag; die frühere Registrierung bleibt in der Sitzung, und „Continue“ ist gesperrt, solange das
   Formular zu sehen ist.
 - **E17 – Seite eines Providers und Liste.**
@@ -389,7 +424,9 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   `manualFallback` und `registeredAs`; `setupApi.register` nimmt `{ inputs }` (`:142-143`); `OidcProviderSettingsDto`
   um `registeredAutomatically`, `registrationInteraction` und `registeredAs` (`settings.ts:46-70`); `ApiError` um `title`
   und `inputErrors` (`client.ts:24-37`, `:43-58`). Auf dem Server ordnet `InteractionName` heute alles außer `Connect`
-  `manualEntry` zu (`SsoDtos.cs:43-44`); `Credentials` wird `credentials`.
+  `manualEntry` zu (`SsoDtos.cs:43-44`); `Credentials` wird `credentials`. Für den Wizard (E24, E25)
+  `IdentityProviderTemplateDto` um `providerName` und `registrationForm`, `wizardSsoApi.start` um `authority` und
+  `inputs`, neu `wizardSsoApi.registrationForm`.
 
 ### D. Tests, Nachweis, Dokumentation
 
@@ -397,8 +434,8 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
   Bindung aus E13:
   - Sein Token-Endpunkt (`:143-186`) nimmt `grant_type=password` für den öffentlichen Client `ams.identity:cli` ohne
     Secret an, vor der Prüfung des Clients (`:146-150`); andere Clients wie heute. Konten `alex.admin` mit dem Recht
-    `ManageDeployments` und `victor.viewer` ohne; falscher Name oder falsches Passwort → `invalid_grant`. Das
-    Access-Token gilt nur für die Verwaltungsschnittstelle.
+    `ManageDeployments` und `victor.viewer` ohne; wie ein echter Mandant (E14) ein unbekanntes Konto → `invalid_request`,
+    ein falsches Passwort → `invalid_grant`. Das Access-Token gilt nur für die Verwaltungsschnittstelle.
   - Neue Gruppe `/identity/main/api/v5`: `GET deployments/{id}`, `PUT deployments/{id}/register` (JSON,
     `forceNewSecrets`) und `GET clients/{id}/client-secret` (JSON-String). Ohne gültiges Token 401, mit `victor.viewer`
     403, ein unbekanntes Deployment oder ein unbekannter Client 404. Deployments und Clients führt er unter
@@ -416,13 +453,40 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
     gilt er für `/authorize` und `/token` dieses Issuers (`UserInfoIssuer.cs:79-86`, `:146-150`), ein Widerruf ist
     aufgehoben. Ein neues Secret gibt es beim ersten `PUT` und mit `forceNewSecrets=true`, sonst bleibt das alte.
   - Vorab angelegt: das fremde Deployment `rsgo:taken.example.com` mit der Redirect-URI einer anderen Installation.
-  - Steuerung für Tests: neu `POST /test/management/delay/{ms}` (Zustand „läuft“ fürs Bild), Widerruf über das
-    vorhandene `POST /test/clients/{clientId}/revoke` (`Program.cs:329-338`).
-- **E20 – Browsertest.** `e2e/sso-ams-identity.spec.ts` läuft mit der eingebauten Vorlage, ohne Einbindung: Add
-  provider › ams.identity › Adresse › This installation › Register erst mit falschem Passwort (Fehler), dann richtig ›
-  Test (Prüfungen, Test-Anmeldung) › Save › Anmeldung über „Sign in with ams.identity“. Dazu Name vergeben, Ausweg von
-  Hand bis zum Formular und zurück, Widerruf beim Test-Aussteller → „Reconnect needed“ → „Reconnect“ mit Zugangsdaten →
-  Anmeldung. Die heutigen Fälle (unbestätigte E-Mail, Notzugang) bleiben.
+  - Steuerung für Tests: neu `POST /test/management/delay/{ms}` (Zustand „läuft“ fürs Bild) und neu `POST
+    /test/clients/{clientId}/new-secret` (aus #531): Der Client bekommt ein neues Secret, als wäre er beim Anbieter
+    geändert worden; die Anmeldeseite kennt ihn weiter, die nächste Token-Anfrage mit dem alten Secret ergibt
+    `invalid_client` (E20). Der Widerruf über das vorhandene `POST /test/clients/{clientId}/revoke`
+    (`Program.cs:329-338`) bleibt für die Fälle mit Kopplung.
+- **E20 – Browsertests.** **Abweichung aus #531, von Marcus übernommen (Kommentar in #529, 07.12.2026).** Zwei Dateien:
+  - `e2e/sso-wizard-ams-identity.spec.ts` (neu, Wizard, E24, E25) auf einer eigenen frischen Installation, denn der
+    Wizard läuft nur einmal je Installation: neues Projekt `sso-wizard-ams-identity` in `playwright.sso.config.ts`
+    (heute `sso` und `sso-ams-identity`, `:32-35`); `scripts/sso-e2e.sh` startet es zuerst, setzt den Stapel dann
+    zurück und startet die übrigen Projekte (heute ein Stapel und ein Lauf, `scripts/sso-e2e.sh:69`, `:87`). Ablauf:
+    Schritt 1 mit Kachel › Karte mit Vorschlag `localhost-<Port>` › falsches Passwort (Hinweis, Feldtexte, Passwort leer)
+    › `victor.viewer` (`not_permitted` mit dem Ausweg des Wizards) › richtiges Konto, Eingabetaste › Anmeldung beim
+    Test-Aussteller › „Signed in as … via ams.identity“ › E-Mail-Schritt übersprungen. Dann meldet die Anmeldeseite über
+    „Sign in with ams.identity“ an. Dann „Reconnect“: Der Test-Aussteller gibt dem Client ein neues Secret
+    (`new-secret`, E19), die Anmeldung scheitert mit `invalid_client`, der Administrator meldet sich über den Notzugang
+    mit lokalem Passwort an, Liste und Seite zeigen „Reconnect needed“, „Reconnect“ mit Zugangsdaten erneuert dieselbe
+    Registrierung (Name nur lesbar) und ist sofort aktiv (E7), die Anmeldung über den Provider geht wieder.
+  - `e2e/sso-ams-identity.spec.ts` (Settings) mit der eingebauten Vorlage, ohne Einbindung: Add provider › ams.identity ›
+    Adresse › This installation › Register: Name vergeben, falsches Passwort (Passwort leer), Ausweg von Hand und
+    zurück, dann von Hand mit dem vorab angelegten Client `rsgo-manual` (`docker-compose.sso-e2e.yml:50-51`, wie heute
+    `sso-ams-identity.spec.ts:59-60`) › Test › Save › Anmeldung. Die heutigen Fälle (unbestätigte E-Mail, Notzugang)
+    bleiben. Die Bilder „läuft“ und „Erfolg“ des Schritts verlangt Abschnitt 7 weiter (in #531 fehlen sie noch); dafür
+    registriert der Test einmal erfolgreich mit Konto, mit Verzögerung des Test-Ausstellers, bevor er mit „Register
+    again“ zum Ausweg von Hand wechselt.
+
+  Gründe (#531): „Reconnect needed“ entsteht beim Test-Aussteller nicht durch einen Widerruf, denn seine Anmeldeseite
+  lehnt einen widerrufenen Client selbst ab (`UserInfoIssuer.cs:79-82`), und ohne PAR fragt vorher niemand den Anbieter;
+  die Anmeldung erreicht so nie den Token-Austausch, der `invalid_client` meldet. Mit geändertem Secret kommt sie dorthin.
+  „Reconnect“ steht im Wizard-Test, weil der Provider dort mit einem Konto registriert ist; im Settings-Test endet er
+  von Hand. **Folge für die Spezifikation** („Tests auf drei Ebenen“, Browser: „Add provider › ams.identity ohne
+  Abtippen bis zur Anmeldung“): Ohne Abtippen bis zur Anmeldung führen im Browser der Wizard und „Reconnect“ auf der
+  Seite des Providers. „Register automatically“ unter Settings prüft der Browser bis zum Erfolg, die Strecke vom Erfolg
+  über Prüfungen, Test-Anmeldung und Speichern bis zur Anmeldung die Komponente (Abschnitt 7,
+  `CredentialsRegistrationIntegrationTests`).
 - **E21 – Nachweis gegen ein echtes ams.identity.** Die drei Stufen bekommen die Registrierung dazu, jede übersprungen
   ohne ihre Variablen, nie in CI:
   1. `AmsIdentityLiveTests` Stufe 1 zusätzlich: V1 mit einem erfundenen Konto ergibt `credentials_rejected`, nicht
@@ -443,35 +507,175 @@ für ams.identity (Entwurf, „Von Marcus entschieden“); Änderungen an ams.id
      (Token-Endpunkt aus der Discovery, Passwort-Grant, `DELETE`) hat nur der Testcode, mit einem eigenen `HttpClient`
      ohne Weiterleitung wie in Stufe 2 (`AmsIdentityLiveTests.cs:124-125`), weil auch hier das Passwort mitgeht; die Art
      und `AmsIdentityManagementClient` löschen nichts (E23).
-  3. `e2e/live-ams-identity.spec.ts`: mit den Kontovariablen „Register automatically“ mit dem Vorschlag des Schritts
-     (`localhost-<Port>`); Stufe 2 nutzt einen anderen Namen, weil ihre Redirect-URI eine andere ist und derselbe Name
-     sonst „Name schon vergeben“ ergäbe (E12). Ohne Kontovariablen wie heute über „Enter client ID and secret instead“.
-     `configured` (`live-ams-identity.spec.ts:46`) und `REQUIRED` (`scripts/live-ams-identity.sh:23-30`) verlangen dann
-     die Kontovariablen oder Client-ID und Secret. Eine Zustimmungsseite bedient der Test schon, wenn
-     `RSGO_LIVE_AMS_IDENTITY_CONSENT_SELECTOR` gesetzt ist (`live-ams-identity.spec.ts:86-90`). Ohne Aufzeichnung wie
-     bisher.
+  3. **Abweichung aus #531, von Marcus übernommen (07.12.2026):** Mit den Kontovariablen und den heutigen Variablen
+     (`RSGO_LIVE_AMS_IDENTITY_AUTHORITY`, `…_USERNAME`, `…_PASSWORD`) läuft der Wizard gegen den Mandanten, neu
+     `e2e/live-wizard-ams-identity.spec.ts`: Kachel, Karte mit Adresse des Mandanten und Konto, Registrierungsname aus
+     dem Vorschlag (`localhost-<Port>`) oder aus `RSGO_LIVE_AMS_IDENTITY_REGISTRATION_NAME`, „Register and sign in“,
+     Anmeldung des Testbenutzers, der erster Administrator wird, danach die Anmeldeseite. Der Lauf lässt
+     `rsgo:<name>` auf dem Mandanten; ein zweiter Lauf von derselben Adresse erneuert es (E12). Mit Client-ID und Secret
+     bleibt `e2e/live-ams-identity.spec.ts` beim Weg „Enter client ID and secret instead“ unter Settings; „Register
+     automatically“ unter Settings belegt gegen ein echtes ams.identity Stufe 2 über die Endpunkte. Statt der festen
+     Liste `REQUIRED` (`scripts/live-ams-identity.sh:23-30`) wählt das Skript die Teile nach den gesetzten Variablen und
+     startet für jeden eine frische Installation; `playwright.live.config.ts` bekommt dafür die Projekte `live-wizard`
+     und `live` (heute eines, `:28-30`). Stufe 2 nutzt weiter einen anderen Namen als den Vorschlag, weil ihre
+     Redirect-URI eine andere ist und derselbe Name sonst „Name schon vergeben“ ergäbe (E12). Eine Zustimmungsseite
+     bedient der Test wie heute mit `RSGO_LIVE_AMS_IDENTITY_CONSENT_SELECTOR` (`live-ams-identity.spec.ts:86-90`), in
+     beiden Teilen. Ohne Aufzeichnung wie bisher.
 - **E22 – Dokumentation.** Website (de/en): „Sign In with ams.identity“ neu (Vorlage eingebaut, Recht
   `ManageDeployments`, was bei ams.identity entsteht: das Deployment `rsgo:<name>` mit dem Client `rsgo:<name>:web` und
-  den Scopes `openid`, `profile` und `email`;
+  den Scopes `openid`, `profile` und `email`; **der Weg im Wizard** als eigener Abschnitt vor dem Weg unter Settings;
   Ausweg von Hand; Reconnect und dass er Ergänzungen am Deployment ersetzt; alte Einbindung entfernen); „Identity
   Provider Templates“ (Tabelle der eingebauten Vorlagen, Art `ams-identity` und Interaktion `credentials`, Abschnitt
-  Beispielvorlagen entfällt); „Single Sign-On“ (Verweis). Repo: `docs/Architecture/Identity-Provider-Templates.md`
-  (Grundsatz wie in der Spezifikation, „Vorgaben“; dritte Interaktion; was eine Art liefern muss; Beispielvorlagen
-  entfallen), `Distribution-Architecture.md` Abschnitt 5 (eingebaut, kein `COPY`, den Schritt baut eine eigene
-  Oberfläche mit `@rsgo/core`), `docs/Configuration/Config-Files.md` (`registeredAs`, Bedeutung von `pairedAt`).
-  Website-Bilder aus dem Browsertest: `sso-ams-identity-01-template.png` und `-02-address.png` neu,
-  `-03-redirect-uri.png` wird `-03-register.png`, dazu `-04-test-sign-in.png`, `-05-login.png` und neu
-  `-06-reconnect.png`.
-- **E23 – Offene Fragen der Spezifikation, nach ihrem Vorschlag entschieden.** Ersteinrichtung: eigenes Vorhaben; die
-  Art hängt nur am `RegistrationContext` und nicht am Einrichtungslauf, der Wizard kann sie später nutzen. Aufräumen beim
-  Anbieter: nein, wie bei WYSCH; die Bestätigung beim Entfernen sagt es (E17). Den `DELETE` der
-  Verwaltungsschnittstelle (Marcus, 03.12.2026) nutzt nur der Testcode von Stufe 2 nach der Probe (E21), nie die Art.
+  Beispielvorlagen entfällt; dass auch `ams-identity` im Wizard steht und die Regel für `offerInSetup`, heute „`wysch`
+  is also offered …“ und „registration must be `pairing` and the address fixed“, `identity-provider-templates.md:15`,
+  `:71` der englischen Seite); „Single Sign-On“ (Verweis). **Neu, noch nicht in #531:** „Single Sign-On“ im Abschnitt
+  zum Wizard (heute nur „Built-in sign-in“ und WYSCH, `single-sign-on.md:10-27` der englischen Seite) und „Initial
+  Setup“ (`getting-started/initial-setup.md:24-29` der englischen Seite) nennen die Kachel „ams.identity“ mit Verweis,
+  denn das Bild dort zeigt sie (unten). Repo:
+  `docs/Architecture/Identity-Provider-Templates.md` (Grundsatz wie in der Spezifikation, „Vorgaben“; dritte
+  Interaktion; was eine Art liefern muss; Beispielvorlagen entfallen; der Wizard bietet auch Vorlagen mit `Credentials`
+  an: heute nennt der Punkt „Wizard“ nur den integrierten und den WYSCH-Weg mit ihrer gemeinsamen Sperre in
+  `SystemAdminRegistrationService`, `:102-104`), `Distribution-Architecture.md` Abschnitt 5 (eingebaut, kein `COPY`,
+  den Schritt baut eine eigene Oberfläche mit `@rsgo/core`), `docs/Configuration/Config-Files.md` (`registeredAs`,
+  Bedeutung von `pairedAt`). Website-Bilder aus den Browsertests: `sso-ams-identity-01-template.png` und
+  `-02-address.png` neu, `-03-redirect-uri.png` wird `-03-register.png`, dazu `-04-test-sign-in.png`, `-05-login.png`
+  und neu `-06-reconnect.png`; `sso-01-wizard-method.png` nimmt der WYSCH-Test auf (`sso-wysch.spec.ts:26`), es zeigt
+  danach drei Kacheln.
+- **E23 – Offene Fragen der Spezifikation.** **Ersteinrichtung: in diesem Vorhaben** (Marcus, 03.12.2026; Entwurf,
+  „Von Marcus entschieden“), abweichend vom Vorschlag der Spezifikation („eigenes Vorhaben“) und von ihrem
+  „Nicht-Umfang“; E24, E25. Die übrigen nach ihrem Vorschlag: Aufräumen beim Anbieter: nein, wie bei WYSCH; die
+  Bestätigung beim Entfernen sagt es (E17). Den `DELETE` der Verwaltungsschnittstelle (Marcus, 03.12.2026) nutzt nur
+  der Testcode von Stufe 2 nach der Probe (E21), nie die Art.
+
+### E. Wizard (Ersteinrichtung)
+
+Neu am 07.12.2026 nach der Entscheidung von Marcus (03.12.2026) und dem Entwurf, Abschnitt 4 „Wizard (Ersteinrichtung)
+mit ams.identity“, „Festlegungen …“ für den Wizard und „Hinweise für die Umsetzung“. Endpunkte und Namen wie in #531.
+
+- **E24 – Ablauf auf dem Server.**
+  - **Angebot:** `WizardSsoService.OfferedTemplates` nimmt heute nur Vorlagen mit `offerInSetup`, fester Adresse und
+    Interaktion `Connect` (`WizardSsoService.cs:95-99`). Künftig `offerInSetup` und entweder `Connect` mit fester
+    Adresse oder `Credentials`, deren Adresse der Nutzer eingibt. `manual` und `Connect` ohne feste Adresse bleiben
+    draußen (heute geprüft in `WizardSsoIntegrationTests.cs:413-438`). Reihenfolge des Katalogs: WYSCH, ams.identity.
+  - **API, additiv, die Routen bleiben:** `GET /api/wizard/sso/templates` (`WizardSsoEndpoints.cs:73-97`) liefert je
+    Vorlage zusätzlich `providerName` und `registrationForm` (E18, Vorschlag leer). Neu `GET
+    /api/wizard/sso/registration-form?templateId=&baseUrl=`, anonym wie die übrigen Wizard-Endpunkte: Felder und Texte
+    einer angebotenen Vorlage mit `Credentials` samt Vorschlag für diese Adresse (E10), sonst 404 `template_unknown`.
+    Eigener Endpunkt, weil der Vorschlag der Adresse folgt, während sie getippt wird (Entwurf). `POST
+    /api/wizard/sso/start` (`:99-138`, nur im Zeitfenster, `:118`) nimmt zusätzlich `authority` und `inputs`
+    (`WizardSsoStartRequest`, `:58-62`). Bei `Credentials` registriert der Server und antwortet mit `start: null`,
+    `signIn: true` (das Feld gibt es, `:69-70`) und dem Lauf im Zustand `registered`; der Browser geht dann zu `GET
+    /api/wizard/sso/sign-in` (`:219-251`) wie heute nach „Try again“ (`index.tsx:233-236`).
+  - **`StartAsync` bei `Credentials`** (heute `WizardSsoService.cs:107-143`), in dieser Reihenfolge:
+    1. wie heute: kein Systemadministrator (`:109-112`), Vorlage angeboten (`:114-115`), Basis-Adresse gültig und
+       HTTPS-Regel der Vorlage (`:117-123`);
+    2. Adresse von ams.identity absolut, `http` oder `https`, ohne Query und Fragment, `/` am Ende entfällt; sonst 400
+       `authority_invalid` mit Feldtext für `authority`. Hat die Vorlage eine feste Adresse, gilt diese, und die Karte
+       zeigt das Feld nicht (wie #531);
+    3. Eingaben wie E2 (bekannte Kennungen, Pflichtfelder, Grenzen) und Name nach E10, sonst 400;
+    4. Discovery der eingegebenen Adresse, wie heute die der festen (`:125-134`); scheitert sie, 502 `unreachable`
+       (Texte E25), bevor Name und Passwort irgendwohin gehen (Spezifikation, „Geheimnisse“);
+    5. Provider-Name wie heute (`ProviderNameFor`, `:606-618`: der Provider-Name der Vorlage, hier `ams-identity`; ein
+       ausgeschalteter Provider derselben Vorlage unter diesem Namen wird wiederverwendet, gedacht für einen
+       abgebrochenen Lauf, `:603-604`, `:612`, sonst folgt `ams-identity-2`, `-3`, `:616`), `RegistrationContext` wie in
+       `Context` (`:593-600`), aber mit der eingegebenen Adresse und den Eingaben; die Art antwortet mit
+       `RegistrationStart.Completed` (E1), ein Fehler wird zur `SsoSetupException` mit Kennung, Titel, Feldtexten und
+       Status wie E3;
+    6. noch einmal: kein Systemadministrator, sonst 409 `completed_elsewhere`, denn die Registrierung braucht bis zu
+       fünf Aufrufe (E13);
+    7. erst jetzt Lauf und Cookie (`:136-139`); `WizardSsoRun` (Konstruktor `WizardSsoRun.cs:50-64`) bekommt die
+       eingegebene Adresse als optionales Feld `Authority` (null bei fester Adresse), und `Context` nimmt sie vor der
+       der Vorlage;
+    8. Provider ausgeschaltet speichern wie heute nach dem Einlösen der Kopplung (`ContinueCoreAsync`, `:318-351`;
+       beide Wege rufen dafür dieselbe Methode), mit `Authority` aus dem Lauf, `Registration` `ams-identity`, `PairedAt`
+       aus `RegisteredAt` und `RegisteredAs` (E8); ist der Name inzwischen anderswo eingerichtet (eingeschaltet oder
+       andere Vorlage, Bedingung von `:319`; auf dem Weg der Kopplung scheitert dort heute der Lauf, `:321`), 409
+       `registration_failed`, und der Server entfernt den Lauf wieder;
+    9. `MarkRegistered` (`WizardSsoRun.cs:95-108`).
+
+    Scheitert ein Schritt bis 6, gibt es weder Lauf noch Provider, und die Karte bleibt bedienbar (Entwurf). Scheitert
+    erst Schritt 8, bleibt die Registrierung bei ams.identity; ein neuer Start erneuert sie (E12 (a), dieselbe
+    Redirect-URI). **Lauf entfernen bei Schritt 8 (neu, noch nicht in #531):** Dort bleibt der Lauf im Zustand
+    `started` im Speicher; nach einem Neuladen führte er zur Ansicht `ssoAddress` (`viewForRun` für `started` ohne
+    zurückgegebenen Code) statt zur Karte. Der Fall ist selten, weil vor dem ersten Administrator über die API nur der
+    Wizard Provider anlegt; die Endpunkte unter Settings › Single Sign-On verlangen die Rolle SystemAdmin
+    (`OidcSettingsEndpoints.cs`, `[RequireSystemAdmin]`).
+  - **Eine Registrierung zugleich (neu, noch nicht in #531):** Wie E2 nimmt der Wizard höchstens eine Registrierung mit
+    Zugangsdaten zugleich an, für die ganze Installation, weil es vor dem ersten Administrator keine Sitzung gibt; von
+    Schritt 3 bis Schritt 8 hält er eine Sperre nach dem Muster von `TryBeginContinue` (`WizardSsoService.cs:28-33`,
+    dort je Lauf und ohne Warten; hier eine für die Installation), ein zweiter Start antwortet sofort 409
+    `registration_running`. Grund wie in E2: Zwei Starts aus zwei Tabs erneuern dieselbe Registrierung (E12 (a)), und
+    der zuletzt gespeicherte Provider trüge dann womöglich das Secret, das der andere Start bei ams.identity schon
+    ersetzt hat. Die Anmeldung schlüge mit `invalid_client` fehl, und „Try again“ hülfe nicht.
+  - **Ab der Anmeldung wie beim WYSCH-Weg** (Entwurf, „Hinweise für die Umsetzung“): `SignInUrlAsync` (`:370-400`)
+    liest den gespeicherten Provider (`:378`) und damit die eingegebene Adresse; `CompleteSignInAsync` (`:403-498`) legt
+    den ersten Systemadministrator nur mit bestätigter E-Mail an (`:443`, `:475`), schaltet den Provider ein und
+    speichert die Basis-Adresse (`:490-494`).
+  - **„Try again“ meldet erneut an, ohne erneut zu registrieren** (Entwurf): `WizardSsoRun.Retry`
+    (`WizardSsoRun.cs:152-171`) führt heute nur nach `email_unverified`, `email_invalid` und `sign_in_failed` zurück zu
+    `Registered` (`:32-33`, `:164-166`), sonst zu `Started`, und `RetryAsync` koppelt dann neu
+    (`WizardSsoService.cs:504-524`). Ein Lauf mit `Credentials` hat nichts zu koppeln: `Retry` bekommt einen Schalter
+    `signInOnly`, mit dem jeder nicht endgültige Fehler bei gespeichertem Provider zurück zu `Registered` führt;
+    `RetryAsync` antwortet dann `signIn: true`. Endgültige Fehler (`expired`, `completed_elsewhere`) bleiben endgültig.
+    Neu registriert nur ein neuer Start aus der Karte.
+  - **Geheimnisse:** Name und Passwort nur im Rumpf von `POST /api/wizard/sso/start`; nie im Lauf, in `WizardSsoRunDto`
+    (`WizardSsoEndpoints.cs:9-56`), in einer Antwort oder im Protokoll (E2). Protokolliert wird nur die Kennung eines
+    Fehlers.
+- **E25 – Karte „Connect with ams.identity“** (Rahmen `791:10393` bis `791:10868`, Abschnitt 5).
+  - **Schritt 1:** Kachel aus der Vorlage mit Titel, Text (E15) und Schlüssel-Symbol nach „Built-in sign-in“ und WYSCH.
+    `SignInMethodStep` braucht keine Änderung: Er zeigt jede angebotene Vorlage mit `setupDescription` oder
+    `description` und ihrem Symbol (`SignInMethodStep.tsx:18-31`), im Raster `sm:grid-cols-2`, das umbricht (`:47`).
+  - **Neue Ansicht `ssoCredentials`** (`WizardView`, `wizardFlow.ts:6-13`) für eine Vorlage mit Interaktion
+    `credentials`; heute führt jede Vorlage zu `ssoAddress` (`index.tsx:169-173`). Countdown sichtbar wie bei
+    `ssoAddress` (`showCountdown`, `wizardFlow.ts:45-47`), und das Ende des Zeitfensters sperrt den Wizard wie dort
+    (`lockedBySetupWindow`, `:54-59`), denn vor der Registrierung gibt es keinen Lauf. „Try again“ ohne Lauf und „Start
+    again“ führen bei `credentials` zur Karte statt zu `ssoAddress` (`index.tsx:222-225`, `:240-246`).
+  - **Neue Komponente `SsoCredentialsStep`** (`pages/Wizard/SsoCredentialsStep.tsx`) neben `SsoAddressStep`
+    (`SsoAdminStep.tsx:24-109`). Von dort: „Back“ (`:34-41`), Überschrift „Connect with <Vorlage>“, das Feld „Address of
+    this installation“ mit Vorschlag aus dem Browser und Hinweis (`:44-63`) und „Use built-in sign-in instead“ (`:104`).
+    Dazu der Satz des Entwurfs („ReadyStackGo registers itself at ams.identity with the account you enter, then you
+    sign in with ams.identity, and that account becomes the first administrator.“), das Feld „<Vorlage> address“ (nur
+    ohne feste Adresse, E24 Schritt 2) mit Hinweis und Beispiel der Vorlage als Platzhalter (`authority.input`,
+    `template.json:7-12`), die Felder der Art wie im Schritt „Register“ (E16: Reihenfolge der Art in zwei Spalten,
+    `TextField`, geheime als Passwortfeld) und der Kasten „What happens“ mit den Zeilen der Art (`{redirectUri}` aus
+    Basis-Adresse und Provider-Name) und der Zeile des Wizards „Then you sign in with ams.identity, and that account
+    becomes the first administrator.“ Knopf „Register and sign in with <Vorlage>“ (`ProviderButton`,
+    `SsoComponents.tsx:36-…`), gesperrt, solange ein Pflichtfeld leer oder eine Adresse ungültig ist; er bekommt `type`
+    (heute fest `button`, `:53`), damit die Eingabetaste in einem Feld ihn über das `<form>` auslöst. Läuft: Text
+    „Registering with <Vorlage>…“, alle Felder, „Back“ und „Use built-in sign-in instead“ gesperrt. Die reine Logik
+    (Anfangswerte, Zeilen, Fehlertexte, Feldtext nach Änderung weg) liegt mit der von E16 in
+    `components/sso/credentialsForm.ts`.
+  - **Vorschlag folgt der Adresse:** 250 ms nach der letzten Änderung einer gültigen Adresse holt die Karte
+    `registration-form` (E24) neu und übernimmt den Vorschlag, solange der Name nicht von Hand geändert wurde (Entwurf).
+  - **Fehler** (Hinweis zwischen Text und Feldern, Formular bedienbar): Titel, Text und Feldtexte der Art wie im Schritt
+    „Register“ (E3, E14, E16), Passwort nach `credentials_rejected` geleert. Eigene des Wizards:
+    - Discovery gescheitert (E24, Schritt 4): Titel „ams.identity is not reachable“, Text „ReadyStackGo found no
+      OpenID Connect discovery at <Adresse> (<Grund>). Check the address and the network, then try again.“, Feld
+      „ams.identity address“: „No OpenID Connect discovery at this address. Check the address of your tenant.“
+      **Abweichung vom Entwurf** (aus #531): Der Text sagt nicht „could not reach“, weil die Prüfung auch an einer
+      erreichbaren Adresse ohne Discovery scheitert; der Grund in Klammern sagt, was es war. Ist ams.identity erst nach
+      bestandener Discovery bei V1 bis V4 nicht erreichbar, zeigt der Hinweis Titel und Text der Art ohne Feldtext,
+      weil „No OpenID Connect discovery“ dann nicht stimmte (Entwurf: beide markieren das Feld).
+    - Adresse ungültig (nur, wenn der gesperrte Knopf umgangen wird): Titel „The address of ams.identity is not
+      valid“, Text „Enter the address of ams.identity as an absolute http or https address.“, Feld „Enter an absolute
+      http or https address.“
+    - Ausweg (E14): bei `not_permitted` „Use another account, or use built-in sign-in now and add ams.identity later
+      under Settings › Single Sign-On.“ (Entwurf), bei `registration_failed` „You can also use built-in sign-in now and
+      add ams.identity later under Settings › Single Sign-On.“ (neu, noch nicht in #531).
+    - `completed_elsewhere` und 403 (Zeitfenster abgelaufen) wie beim WYSCH-Weg (`index.tsx:188-192`).
+  - **Nach dem Erfolg** verlässt der Browser die Seite zur Anmeldung (`wizardSsoSignInUrl`); zurück kommt er zu „Signed
+    in as … via ams.identity“ (`SsoSignedInCard`, `SsoAdminStep.tsx:135`) oder zu den Fehlerkarten (`SsoErrorCard`,
+    `:180`; Texte aus `errorContent`, `wizardFlow.ts:119-225`, die den Namen der Vorlage einsetzen, wo sie ihn nennen,
+    `:123`; bei `unreachable` nennt der Text die feste Adresse der Vorlage und ohne sie den Namen, `:139`,
+    `index.tsx:211`, für ams.identity also „could not reach ams.identity“, wie in #531). Ohne Zwischenkarte
+    „Registered as …“ (Entwurf).
 
 ## 5. Oberflächen
 
 Freigegebener Entwurf: [`docs/specs/registrierung-mit-zugangsdaten/entwurf/README.md`](../specs/registrierung-mit-zugangsdaten/entwurf/README.md),
-freigegeben mit dem Merge von PR #528; Figma-Datei `RxVNdSKNs7PpJqkYgvb6a1`, Link-Muster
-`https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=<a>-<b>`. Die Bilder liegen im Ordner des Entwurfs.
+freigegeben mit dem Merge von PR #528, um den Wizard erweitert mit dem Merge von PR #530; Figma-Datei
+`RxVNdSKNs7PpJqkYgvb6a1`, Link-Muster `https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=<a>-<b>`. Die Bilder
+liegen im Ordner des Entwurfs.
 
 | Oberfläche, Zustand | Node-ID | Bild | Was der Plan baut |
 |---|---|---|---|
@@ -488,11 +692,25 @@ freigegeben mit dem Merge von PR #528; Figma-Datei `RxVNdSKNs7PpJqkYgvb6a1`, Lin
 | Provider, „Reconnect“, hell und dunkel | `714:9954`, `714:10315` | `sso-provider-ams-identity-reconnect.png`, `…-dunkel.png` | E17, Name nur lesbar |
 | Provider, neu registriert | `714:10097` | `sso-provider-ams-identity-neu-registriert.png` | E7 |
 
+Wizard (Ersteinrichtung), Abschnitt 4 des Entwurfs (Node-IDs verlinkt):
+
+| Oberfläche, Zustand | Node-ID | Bild | Was der Plan baut |
+|---|---|---|---|
+| Schritt 1, „ams.identity“ gewählt | [`791:10393`](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10393) | `wizard-anmeldeart-ams-identity.png` | Kachel aus der Vorlage (E15, E24), `SignInMethodStep` unverändert (E25) |
+| Karte ausgefüllt, hell und dunkel | [`791:10511`](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10511), [`791:10899`](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10899) | `wizard-ams-identity-registrieren.png`, `…-dunkel.png` | `SsoCredentialsStep` (E25), Vorschlag folgt der Adresse |
+| Karte läuft | [`791:10624`](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10624) | `wizard-ams-identity-registrieren-laeuft.png` | Felder und Knöpfe gesperrt, „Registering with ams.identity…“ |
+| Karte, Zugangsdaten abgelehnt | [`791:10752`](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10752) | `wizard-ams-identity-fehler-zugangsdaten.png` | E3, E14, E25; die übrigen Fehler ohne Rahmen im selben Aufbau |
+| Ergebnis „Signed in as …“ | [`791:10868`](https://www.figma.com/design/RxVNdSKNs7PpJqkYgvb6a1?node-id=791-10868) | `wizard-ams-identity-angemeldet.png` | `SsoSignedInCard` unverändert, Provider „ams-identity“ eingeschaltet (E24) |
+
 Unverändert und ohne eigenen Rahmen bleiben „Provider address“, „This installation“, „Test“, „Save“ und die Liste
 (Rahmen des Entwurfs zu #498). Ohne eigenen Rahmen baut der Plan: den Ausweg von Hand in der Karte „Reconnect“ (Inhalt von
 `713:9542`, E17), `registration_failed` (E14) und den Hinweis „Reconnect needed“ auf der Seite von WYSCH (E17).
-Abweichungen: Texte der Art statt der Oberfläche (E3); „Redirect-URI nicht angenommen“ erscheint bei `ams-identity`
-vorerst als `registration_failed` mit dem Grund von ams.identity (E14, Marcus, 02.12.2026).
+Im Wizard ohne eigenen Rahmen: die übrigen Fehler der Karte (E25) und die Fehlerkarten nach der Anmeldung, die die
+Rahmen des WYSCH-Wegs aus dem Entwurf zu #498 nutzen (Entwurf, „Wizard …“).
+Abweichungen: Texte der Art statt der Oberfläche (E3), den Ausweg am Ende hängt die Oberfläche an (E14); „Redirect-URI
+nicht angenommen“ erscheint bei `ams-identity` vorerst als `registration_failed` mit dem Grund von ams.identity (E14,
+Marcus, 02.12.2026); im Wizard der Text bei gescheiterter Discovery und kein Feldtext, wenn ams.identity erst nach der
+Discovery nicht erreichbar ist (E25).
 
 **Raster-Icons und Symbole:** keine. Die Kachel, die Zeile der Liste und der Knopf der Anmeldeseite zeigen das
 Schlüssel-Symbol jeder Vorlage ohne eigenes Symbol (Entwurf, „Von Marcus entschieden“).
@@ -513,52 +731,69 @@ Schlüssel-Symbol jeder Vorlage ohne eigenes Symbol (Entwurf, „Von Marcus ents
    Weiterleitung (E13); `TryParse` und `Str` aus `PairingRegistrationMethod` in eine gemeinsame interne Hilfsklasse
    (E13).
 5. **Test-Aussteller:** Passwort-Grant am Token-Endpunkt, Verwaltungsschnittstelle unter `/identity/main/api/v5`,
-   Konten, fremdes Deployment, Steuerung (E19).
+   Konten, fremdes Deployment, Steuerung mit `delay` und `new-secret` (E19).
 6. **Vorlage:** `git mv` nach `BuiltIn/ams-identity/` mit den Änderungen (E15); `examples/identity-provider-templates/`
    löschen; Verweise nachziehen: `UnitTests.csproj:28-31`, `IntegrationTests.csproj:43-46`, `ExampleTemplates.cs`
    entfällt, `docker-compose.sso-e2e.yml:33`, `docker-compose.live-sso.yml:22`, `scripts/sso-e2e.sh:21` und `:28-32`,
    `scripts/live-ams-identity.sh:48-51`.
-7. **`@rsgo/core`:** Typen, `setupApi.register`, `ApiError` (E18).
-8. **`@rsgo/ui-generic`:** `setupSteps.ts`, reine Logik des Formulars in `credentialsForm.ts`,
-   `steps/CredentialsRegistration.tsx`, `AddOidcProviderPage.tsx` (Schritt „register“ je nach Interaktion,
-   `:144`), `OidcProviderPage.tsx` und `OidcSettingsPage.tsx` (E17).
-9. **Tests** nach Abschnitt 7, Browsertest mit Bildern.
-10. **Nachweis gegen ein echtes System** (E21).
-11. **Dokumentation** (E22).
+7. **Wizard, Server (E24):** `WizardSsoRun.cs` (`Authority`, `Retry` mit `signInOnly`); `WizardSsoService.cs`
+   (`OfferedTemplates`, Formular mit Vorschlag, `StartAsync` mit `Credentials`, eine Methode zum Speichern des Providers
+   für beide Wege, Lauf entfernen, wenn das Speichern scheitert, Sperre gegen gleichzeitige Registrierung, `Context`
+   mit der eingegebenen Adresse, `RetryAsync`);
+   `WizardSsoEndpoints.cs` (`Authority` und `Inputs` in `WizardSsoStartRequest`, `signIn` nach dem Start, neuer
+   Endpunkt `registration-form`); `SsoDtos.cs` (`IdentityProviderTemplateDto` mit `providerName` und
+   `registrationForm`).
+8. **`@rsgo/core`:** Typen, `setupApi.register`, `ApiError` (E18), `wizardSsoApi.start` und
+   `wizardSsoApi.registrationForm` (E25).
+9. **`@rsgo/ui-generic`:** `setupSteps.ts`, reine Logik des Formulars in `components/sso/credentialsForm.ts` (für den
+   Schritt und den Wizard), `steps/CredentialsRegistration.tsx`, `AddOidcProviderPage.tsx` (Schritt „register“ je nach
+   Interaktion, `:144`), `OidcProviderPage.tsx` und `OidcSettingsPage.tsx` (E17); Wizard: `wizardFlow.ts` (Ansicht
+   `ssoCredentials`), `SsoCredentialsStep.tsx`, `index.tsx`, `ProviderButton` mit `type` (E25).
+10. **Tests** nach Abschnitt 7, Browsertests mit Bildern; `playwright.sso.config.ts` und `scripts/sso-e2e.sh` mit
+    eigenem Stapel für den Wizard (E20).
+11. **Nachweis gegen ein echtes System** (E21), mit `e2e/live-wizard-ams-identity.spec.ts`,
+    `playwright.live.config.ts` und `scripts/live-ams-identity.sh` in zwei Teilen.
+12. **Dokumentation** (E22).
 
 ## 7. Tests und Abnahme
 
 | Ebene | Wo | Was |
 |---|---|---|
-| Unit | `AmsIdentityRegistrationMethodTests` (neu), mit `FakeHttpHandler` und `FakeHttpClientFactory` (`FakeOidcProvider.cs:27-67`) | Felder (Reihenfolge, geheim, Pflicht, `NamesRegistration`); Vorschlag (https ohne Port, http mit Port, IPv6, `localhost:5000`, Host über 60 Zeichen, keine Basis-Adresse); Namensregeln (leer, 61 Zeichen, Großbuchstabe, `:`, Leerzeichen, Umlaut ungültig; 60 Zeichen und `-` am Anfang gültig); `{tenant}` aus der Adresse, auch mit `/` am Ende; Adresse ohne `/oidc` und Token-Endpunkt an anderem Host → `registration_failed` ohne V1; V1 als Formular (`grant_type=password`, `client_id=ams.identity:cli`, kein `scope`, kein Secret); V2 bis V4 mit Bearer an die Adressen aus E13, Kennungen kodiert (`rsgo%3A<name>`, `rsgo%3A<name>%3Aweb`; die Routen des `FakeHttpHandler` vergleichen `GetLeftPart(UriPartial.Path)` ordinal, `FakeOidcProvider.cs:29`, `:51`, und dort bleibt `%3A` stehen, auf .NET 9 mit dem Probeprogramm aus E19 nachgeprüft; eine Anfrage mit `:` fände ihre Route nicht); neu (V2: 404) → `PUT` ohne `forceNewSecrets` mit dem Rumpf aus E13 (im Test als JSON gelesen: Medientyp `application/json`, Namen in camelCase, Werte genau `Server`, `Code`, `None`, `Implicit`, Scopes `openid`, `profile` und `email`, `homeUrl` und Redirect-URI absolut), dann Secret lesen; eigene über die Redirect-URI (absolut, relativ zu `homeUrl`, genauer Eintrag neben einem mit Platzhalter `*`) und eigene aus derselben Sitzung → `PUT` mit `forceNewSecrets=true`; fremde (andere Redirect-URI, kein Dienst `web`, Redirect-URI nur bei einem anderen Dienst, nur ein Eintrag mit Platzhalter `*`, der sie abdeckt) → `registration_name_taken` ohne `PUT`; Client-ID `rsgo:<name>:web`; jeder Fall aus E14 (`invalid_grant` mit 400 und mit 401, 401 ohne `error`, `invalid_client` und `unauthorized_client` ohne `error_description` in der Meldung, 403 bei V2, beim `PUT` und beim Secret, 400 beim `PUT` mit Grund, Grund mit Eingabewert entfällt, Grund über 200 Zeichen gekürzt, 3xx ohne weitere Anfrage, 401 bei V2, 404 beim `PUT`, 409, 500, 503, Netzfehler, Zeitüberschreitung, kein JSON, kein `access_token`, Secret kein JSON-String oder leer, Antwort von V2 nicht lesbar und dann kein `PUT`); Abbruch bleibt Abbruch; Client `OidcRegistration` für V1 bis V4 (`RequestedNames`, `FakeOidcProvider.cs:60`); jede Anfrage an Schema, Host und Port der Adresse; Passwort nur im Formular von V1, in keiner Adresse und keiner anderen Anfrage; keine Eingabe in Ausnahmetext, `ToString()` von Kontext und Eingaben oder Protokoll (erfassender Logger). `RecordedRequest` (`FakeOidcProvider.cs:13`) bekommt den Medientyp des Inhalts |
+| Unit | `AmsIdentityRegistrationMethodTests` (neu), mit `FakeHttpHandler` und `FakeHttpClientFactory` (`FakeOidcProvider.cs:27-67`) | Felder (Reihenfolge, geheim, Pflicht, `NamesRegistration`); Vorschlag (https ohne Port, http mit Port, IPv6, `localhost:5000`, Host über 60 Zeichen, keine Basis-Adresse); Namensregeln (leer, 61 Zeichen, Großbuchstabe, `:`, Leerzeichen, Umlaut ungültig; 60 Zeichen und `-` am Anfang gültig); `{tenant}` aus der Adresse, auch mit `/` am Ende; Adresse ohne `/oidc` und Token-Endpunkt an anderem Host → `registration_failed` ohne V1; V1 als Formular (`grant_type=password`, `client_id=ams.identity:cli`, kein `scope`, kein Secret); V2 bis V4 mit Bearer an die Adressen aus E13, Kennungen kodiert (`rsgo%3A<name>`, `rsgo%3A<name>%3Aweb`; die Routen des `FakeHttpHandler` vergleichen `GetLeftPart(UriPartial.Path)` ordinal, `FakeOidcProvider.cs:29`, `:51`, und dort bleibt `%3A` stehen, auf .NET 9 mit dem Probeprogramm aus E19 nachgeprüft; eine Anfrage mit `:` fände ihre Route nicht); neu (V2: 404) → `PUT` ohne `forceNewSecrets` mit dem Rumpf aus E13 (im Test als JSON gelesen: Medientyp `application/json`, Namen in camelCase, Werte genau `Server`, `Code`, `None`, `Implicit`, Scopes `openid`, `profile` und `email`, `homeUrl` und Redirect-URI absolut), dann Secret lesen; eigene über die Redirect-URI (absolut, relativ zu `homeUrl`, genauer Eintrag neben einem mit Platzhalter `*`) und eigene aus derselben Sitzung → `PUT` mit `forceNewSecrets=true`; fremde (andere Redirect-URI, kein Dienst `web`, Redirect-URI nur bei einem anderen Dienst, nur ein Eintrag mit Platzhalter `*`, der sie abdeckt) → `registration_name_taken` ohne `PUT`; Client-ID `rsgo:<name>:web`; jeder Fall aus E14 (`invalid_grant` mit 400 und mit 401, `invalid_request` für ein unbekanntes Konto, 401 ohne `error`, `invalid_client` und `unauthorized_client` ohne `error_description` in der Meldung, 403 bei V2, beim `PUT` und beim Secret, 400 beim `PUT` mit Grund, Grund mit Eingabewert entfällt, Grund über 200 Zeichen gekürzt, 3xx ohne weitere Anfrage, 401 bei V2, 404 beim `PUT`, 409, 500, 503, Netzfehler, Zeitüberschreitung, kein JSON, kein `access_token`, Secret als JSON-String und als `text/plain` gültig, sonst oder leer `registration_failed`, Antwort von V2 nicht lesbar und dann kein `PUT`); `Accept: application/json` bei V2 bis V4; Texte von `not_permitted` und `registration_failed` ohne Ausweg (E14); Abbruch bleibt Abbruch; Client `OidcRegistration` für V1 bis V4 (`RequestedNames`, `FakeOidcProvider.cs:60`); jede Anfrage an Schema, Host und Port der Adresse; Passwort nur im Formular von V1, in keiner Adresse und keiner anderen Anfrage; keine Eingabe in Ausnahmetext, `ToString()` von Kontext und Eingaben oder Protokoll (erfassender Logger). `RecordedRequest` (`FakeOidcProvider.cs:13`) bekommt den Medientyp des Inhalts |
 | Unit | `IdentityProviderTemplateCatalogTests` | eingebaut sind `wysch`, `ams-identity`, `generic-oidc` in dieser Reihenfolge (heute `:117-123`); Felder der eingebauten `ams-identity`; mit `Enabled` ausblendbar; Datei im Verzeichnis liest sich wie eingebaut (Theorie `:342-345` um `ams-identity`); eine Verzeichnis-Vorlage `ams-identity` mit `manual` ersetzt die eingebaute; ohne registrierte Art wird die Vorlage übersprungen. Die Region der Beispielvorlagen (`:413-484`) entfällt |
 | Unit | `OidcSettingsServiceTests`, Hilfsfunktion, `RegistrationInputValues` | `registeredAs` gespeichert, fehlend null, bleibt beim Ändern; `ObtainsCredentials` für `manual`, `pairing`, `ams-identity` und eine unbekannte Art; `ToString()` ohne Werte |
-| Unit (Web) | `setupSteps.test.ts`, neu `credentialsForm.test.ts` | sechs Schritte für `credentials`; `canContinue` je Modus; Knopf gesperrt bei leerem Pflichtfeld; nach `credentials_rejected` geheime Felder leer, sonst Eingaben behalten; Felder im Fehlerzustand aus `inputErrors` |
+| Unit (Web) | `setupSteps.test.ts`, neu `credentialsForm.test.ts`, `wizardFlow.test.ts` | sechs Schritte für `credentials`; `canContinue` je Modus; Knopf gesperrt bei leerem Pflichtfeld; nach `credentials_rejected` geheime Felder leer, sonst Eingaben behalten; Felder im Fehlerzustand aus `inputErrors`, ein Feldtext weg nach Änderung des Felds, die übrigen und der Hinweis bleiben; Ausweg je Ort bei `not_permitted` und `registration_failed` (Schritt und „Reconnect“: von Hand; Wizard: integrierte Anmeldung), bei anderen Kennungen keiner; Wizard: Zeilen „What happens“ mit Redirect-URI und der Zeile des Wizards, Adresse von ams.identity gültig nur absolut mit `http` oder `https`; Ansicht `ssoCredentials` mit Countdown und vom Ende des Zeitfensters gesperrt |
+| Unit | `WizardSsoRunTests` | `Authority` gespeichert, ohne null; `Retry` mit `signInOnly` nach `cancelled`, `unreachable`, `registration_failed`, `sign_in_failed` mit gespeichertem Provider zurück zu `Registered`, ohne Provider zu `Started`, nach `expired` und `completed_elsewhere` Ausnahme; ohne den Schalter wie heute |
 | Komponente | `CredentialsRegistrationIntegrationTests` (neu), gegen den Test-Aussteller | Katalog über die API (`interaction` `credentials`, kein Symbol), Sitzung mit `registrationForm` und Vorschlag; Registrierung → Prüfungen → Test-Anmeldung → Speichern eingeschaltet → Anmeldung über die Challenge; jeder Fehler mit Kennung, Status, Titel und Feldtexten, danach gelingt ein zweiter Versuch, darunter `not_permitted` mit `victor.viewer` und `registration_failed` mit dem Grund eines 400 (Basis-Adresse `http://` ohne Loopback); Name vergeben ändert beim Test-Aussteller nichts; ohne bestandene Discovery kein Aufruf von V1; zwei gleichzeitige Aufrufe → einer 409; zurück zu „This installation“ mit anderer Adresse → Zugangsdaten verworfen, neue Registrierung erneuert die eigene; Ausweg von Hand beim Anlegen → `registration: manual`; `inputs` und `clientId` zugleich → 400; kein Status 401 oder 403. **Geheimnisse:** nach allen Fällen weder Kontoname noch Passwort in `rsgo.oidc.json`, in einer Antwort, in der serialisierten Sitzung oder im Protokoll (erfassender Logger-Provider, neu in `SsoTestContext`, `:250-263`) |
-| Komponente | dieselbe Klasse, „Reconnect“ | Widerruf → Anmeldung scheitert → `reconnectNeeded`; ein anderer Name aus dem Browser zählt nicht; dieselbe Registrierung erneuert (Client-ID gleich), sofort übernommen, `reconnectNeeded` weg, Anmeldung geht; als einziger Anmeldeweg erst nach der Test-Anmeldung; anderswo geändert → nicht übernommen; ausgeschalteter Provider übernimmt, Einschalten braucht die Test-Anmeldung; Ausweg von Hand → nach der Test-Anmeldung `registration: manual`, kein `registeredAs`, `registeredAutomatically` false |
-| Komponente | `AmsIdentityTemplateIntegrationTests` | mit der eingebauten Vorlage statt der Kopie (`:38-56`); Einrichtung über den Ausweg von Hand; ein Provider aus der Beispielvorlage (`template: ams-identity`, `registration: manual` in `rsgo.oidc.json`) bleibt bearbeitbar, ohne „Reconnect“, und meldet an; der Wizard bietet die Vorlage nicht an |
-| Komponente | `UserInfoIssuerTests` | Passwort-Grant für `ams.identity:cli` (richtig; falscher Name oder falsches Passwort `invalid_grant`), andere Clients und der Code-Flow wie heute; Verwaltungsschnittstelle ohne Token 401, mit `victor.viewer` 403, unbekannt 404; `PUT` mit falschem Rumpf (kein JSON, `server` statt `Server`, ohne Scope `openid`) oder mit `http`-Redirect-URI ohne Loopback 400 mit Grund, mit anderem Content-Type 415; der Client aus dem `PUT` meldet an; `forceNewSecrets=true` ersetzt das Secret, das alte gilt nicht mehr, ein Widerruf ist aufgehoben; ohne den Schalter bleibt das Secret; das fremde Deployment ist vorhanden |
-| Komponente | `SsoSetupIntegrationTests`, `WizardSsoIntegrationTests` | unverändert grün: WYSCH mit „Reconnect“ und Übernahme, `isPaired` |
-| Browser | `e2e/sso-ams-identity.spec.ts` | E20 |
-| Echt | `AmsIdentityLiveTests`, `e2e/live-ams-identity.spec.ts` | E21, übersprungen ohne Variablen |
+| Komponente | dieselbe Klasse, „Reconnect“ | neues Secret beim Test-Aussteller (`new-secret`, E19) → Anmeldung scheitert → `reconnectNeeded`; ein anderer Name aus dem Browser zählt nicht; dieselbe Registrierung erneuert (Client-ID gleich), sofort übernommen, `reconnectNeeded` weg, Anmeldung geht; als einziger Anmeldeweg erst nach der Test-Anmeldung; anderswo geändert → nicht übernommen; ausgeschalteter Provider übernimmt, Einschalten braucht die Test-Anmeldung; Ausweg von Hand → nach der Test-Anmeldung `registration: manual`, kein `registeredAs`, `registeredAutomatically` false |
+| Komponente | `AmsIdentityTemplateIntegrationTests` | mit der eingebauten Vorlage statt der Kopie (`:38-56`); Einrichtung über den Ausweg von Hand; ein Provider aus der Beispielvorlage (`template: ams-identity`, `registration: manual` in `rsgo.oidc.json`) bleibt bearbeitbar, ohne „Reconnect“, und meldet an; der Wizard bietet die Vorlage an |
+| Komponente | `UserInfoIssuerTests`, für die Verwaltungsschnittstelle in eigener Datei (#531: `UserInfoIssuerManagementTests.cs`, Teil der partiellen Klasse `UserInfoIssuerTests`) | Passwort-Grant für `ams.identity:cli` (richtig; unbekanntes Konto `invalid_request`, falsches Passwort `invalid_grant`), andere Clients und der Code-Flow wie heute; Verwaltungsschnittstelle ohne Token 401, mit `victor.viewer` 403, unbekannt 404; `PUT` mit falschem Rumpf (kein JSON, `server` statt `Server`, ohne Scope `openid`) oder mit `http`-Redirect-URI ohne Loopback 400 mit Grund, mit anderem Content-Type 415; der Client aus dem `PUT` meldet an; `forceNewSecrets=true` ersetzt das Secret, das alte gilt nicht mehr, ein Widerruf ist aufgehoben; ohne den Schalter bleibt das Secret; das fremde Deployment ist vorhanden; `new-secret`: Anmeldeseite nimmt den Client weiter an, Token-Anfrage mit dem alten Secret `invalid_client`, unbekannter Client 404 |
+| Komponente | `SsoSetupIntegrationTests`, `WizardSsoIntegrationTests` | unverändert grün: WYSCH mit „Reconnect“ und Übernahme, `isPaired`, der WYSCH-Weg des Wizards. Geändert: der Wizard bietet `wysch` und `ams-identity` an (heute nur `wysch`, `WizardSsoIntegrationTests.cs:39-47`, `:427-429`); die drei Vorlagen des Filtertests bleiben draußen und antworten beim Start 404 (`:430-434`) |
+| Komponente | `WizardAmsIdentityIntegrationTests` (neu), gegen den Test-Aussteller | Vorlagen des Wizards mit `registrationForm`; `registration-form` mit Vorschlag (`https://rsgo.example.com` → `rsgo.example.com`, `http://localhost:5000` → `localhost-5000`), 404 für `wysch`, `generic-oidc`, eine unbekannte Vorlage; ganzer Lauf: Start → `signIn: true`, `start` null, Lauf `registered`, Provider ausgeschaltet mit eingegebener Adresse, `registration: ams-identity`, Client-ID `rsgo:<name>:web`, `registeredAs`, `pairedAt`, ohne `pairedBy` → Anmeldung → erster Systemadministrator ohne Passwort, verknüpft, Provider eingeschaltet mit bestandener Test-Anmeldung, Wizard abgeschlossen, Token gilt → später Anmeldung über die Challenge; zweiter Start nach „Back“ erneuert die eigene Registrierung (neues Secret, ein Provider); Abbruch bei der Anmeldung → „Try again“ meldet an, ohne zu registrieren (Secret gleich); Fehler vor der Anmeldung lassen keinen Lauf (Status 404) und keinen Provider: falsches Passwort und unbekanntes Konto (`credentials_rejected`, Titel, Feldtexte, Kontoname nicht in der Meldung), `victor.viewer` (`not_permitted`, nie 401 oder 403), vergebener Name (409, fremdes Deployment unverändert), Adresse ohne Discovery (502, Feld `authority`, kein Aufruf von V1), Adresse fehlt, leer, ohne Schema oder `ftp` (400, Feld `authority`), Pflichteingabe fehlt (400 `input_missing` je Feld), ungültiger Name (400); mit vorhandenem Systemadministrator abgelehnt, bevor registriert wird; zwei gleichzeitige Starts → einer 409 `registration_running` (neu, E24); danach gelingt ein zweiter Versuch; Konflikt beim Speichern (während einer verzögerten Registrierung legt der Test einen eingeschalteten Provider gleichen Namens an) → 409 `registration_failed`, danach kein Lauf (404) (neu, E24); nach allen Fällen weder Kontoname noch Passwort in `rsgo.oidc.json`, in einer Antwort oder im Protokoll |
+| Browser | `e2e/sso-ams-identity.spec.ts`, `e2e/sso-wizard-ams-identity.spec.ts` (neu) | E20 |
+| Echt | `AmsIdentityLiveTests`, `e2e/live-ams-identity.spec.ts`, `e2e/live-wizard-ams-identity.spec.ts` (neu) | E21, übersprungen ohne Variablen |
 
 **Ohne die Änderung rot:** der Katalogtest „eingebaut sind `wysch`, `ams-identity`, `generic-oidc`“; jeder Test der
 Registrierung mit Zugangsdaten (der Server kennt `inputs` nicht und antwortet `client_id_missing`); `reconnectNeeded`
 nach `invalid_client` bei Art `ams-identity` (heute nur bei `pairing`, `OidcEndpoints.cs:269`); der Browsertest, weil
-die Kachel ohne Einbindung fehlt.
+die Kachel ohne Einbindung fehlt. Wizard: die Erwartung `wysch`, `ams-identity` in `WizardSsoIntegrationTests` (heute
+nur `wysch`); jeder Fall von `WizardAmsIdentityIntegrationTests`, weil der Start mit `ams-identity` heute 404
+`template_unknown` ergibt (`WizardSsoService.cs:114-115`); der Browsertest des Wizards, weil Schritt 1 die Kachel
+nicht zeigt.
 
-**Bilder im Umsetzungs-PR** (Browsertest, `docs/plans/registrierung-mit-zugangsdaten/bilder/`, Helfer `screenshots` in
-`e2e/helpers/sso.ts:57-58`): jeder Zustand aus Abschnitt 5, „Register“ ausgefüllt und „Reconnect“ auch dunkel. Die
-Umsetzung sieht sich die Bilder an und vergleicht sie mit dem Entwurf.
+**Bilder im Umsetzungs-PR** (Browsertests, `docs/plans/registrierung-mit-zugangsdaten/bilder/`, Helfer `screenshots` in
+`e2e/helpers/sso.ts:57-58`): jeder Zustand aus Abschnitt 5, auch die des Wizards; „Register“ ausgefüllt, „Reconnect“
+und die ausgefüllte Karte des Wizards auch dunkel. Die Umsetzung sieht sich die Bilder an und vergleicht sie mit dem
+Entwurf. Dazu das Website-Bild `sso-01-wizard-method.png` mit drei Kacheln (E22).
 
-**Pflicht-Checks:** „Build & Test“ nach `CLAUDE.md`; der Browsertest läuft dort mit `scripts/sso-e2e.sh`
-(`.github/workflows/ci.yml:87-88`).
+**Pflicht-Checks:** „Build & Test“ nach `CLAUDE.md`; die Browsertests laufen dort mit `scripts/sso-e2e.sh`
+(`.github/workflows/ci.yml:87-88`), der des Wizards auf eigenem Stapel (E20).
 
 ## 8. Wo umgesetzt wird
 
-GitHub-Runner. Der Browsertest braucht Docker, das der Runner hat. Der Nachweis gegen ein echtes ams.identity (E21)
-gehört nicht zu „Build & Test“; er läuft, sobald ein Mandant und ein Konto mit dem Recht bereitstehen, etwa in einer
-Sitzung bei Marcus.
+GitHub-Runner. Die Browsertests brauchen Docker, das der Runner hat. Der Nachweis gegen ein echtes ams.identity (E21)
+gehört nicht zu „Build & Test“; er läuft, sobald ein Mandant, ein Konto mit dem Recht und für den Wizard ein
+Testbenutzer bereitstehen, etwa in einer Sitzung bei Marcus.
 
 ## 9. Risiken
 
@@ -568,7 +803,8 @@ Sitzung bei Marcus.
   (03.12.2026: Rumpf als JSON mit der Schreibweise der Werte, Scope `openid`, Kennungen über `Uri.EscapeDataString`,
   Einträge mit Platzhalter `*`, `DELETE`), nicht aus dem Repo. V1 mit einem Passwort, der `PUT` mit JSON und der
   `DELETE` sind gegen ein echtes ams.identity noch nicht gelaufen. Annahme: Sie verhalten sich wie beschrieben. Stufe 1
-  von E21 belegt V1 ohne Konto, Stufe 2 den Rest.
+  von E21 belegt V1 ohne Konto, Stufe 2 den Rest. Aus #531 kommen dazu: `invalid_request` für ein unbekanntes Konto (an
+  einem Mandanten gesehen) und dass das Lesen des Secrets ohne `Accept` Text liefern kann (Annahme der Umsetzung, E13).
 - **Nicht nachgelesen:** ob ams.identity bei der Anmeldung eine Zustimmungsseite zeigt (Marcus: offen). Annahme: nein.
   Zeigt es eine, sieht sie der Admin bei der Test-Anmeldung und jeder Benutzer bei seiner ersten Anmeldung; Stufe 3
   bedient sie mit `RSGO_LIVE_AMS_IDENTITY_CONSENT_SELECTOR` (`live-ams-identity.spec.ts:86-90`), die Anleitung nennt sie.
@@ -582,7 +818,9 @@ Sitzung bei Marcus.
   Annahme: ja (E7). Gilt es weiter, schadet die sofortige Übernahme nicht.
 - **Redirect-URIs mit `http://`:** `http://localhost` nimmt ams.identity an (Marcus: ein Client auf einem Mandanten hat
   eine). Für andere `http://`-Adressen ist es nicht bekannt; eine Ablehnung kommt als 400 und erscheint als
-  `registration_failed` mit dem Grund (E14), bis Stufe 2 eine eigene Antwort zeigt.
+  `registration_failed` mit dem Grund (E14), bis Stufe 2 eine eigene Antwort zeigt. Im Wizard ist das ein naheliegender
+  Fall (eine Installation unter `http://server:8080`); die Karte nennt dann den Grund und die integrierte Anmeldung
+  (E25).
 - **Zwischen V2 und `PUT`:** Legt genau dann jemand anderes ein Deployment gleichen Namens an, überschreibt der `PUT`
   es; eine Bedingung, die das verhindert, ist nicht bekannt. Das Fenster ist einen Aufruf lang.
 - **Der `PUT` ersetzt das ganze Deployment:** Was jemand bei ams.identity an der eigenen Registrierung ergänzt hat
@@ -598,14 +836,38 @@ Sitzung bei Marcus.
   unverschlüsselt dorthin; die Spezifikation lässt http(s) zu. Die Anleitung rät zu `https`.
 - **Alte Einbindung:** Wer die Beispielvorlage eingebunden hat, sieht bis zum Entfernen weiter `manual` (E15).
 - **Neustart** zwischen Registrierung und Speichern verwirft die Sitzung samt Secret; die Registrierung beim Anbieter
-  bleibt, ein neuer Lauf erneuert sie (E12).
+  bleibt, ein neuer Lauf erneuert sie (E12). Im Wizard ist der Provider dann schon ausgeschaltet gespeichert, nur der
+  Lauf ist weg (`WizardSsoRunStore`, „lost on restart“, `WizardSsoService.cs:11`); ein neuer Start nimmt den Provider
+  wieder (`:612`) und erneuert die Registrierung.
+- **Nicht nachgelesen: ob ams.identity `email_verified` liefert** (offen seit der Spezifikation
+  `ams-identity-anmeldung.md:141-142`: „zeigt erst eine Anmeldung mit einem echten Client“; laut der Beschreibung von
+  #531 ist eine Anmeldung mit einem echten ams.identity-Konto noch nicht gelaufen). Der Wizard
+  legt den ersten Administrator nur mit bestätigter E-Mail an (`WizardSsoService.cs:443`), und ein Provider aus dem
+  Wizard vertraut unbestätigten nicht (`:341`). Annahme: ams.identity liefert sie. Sonst endet der Weg im Wizard mit
+  der Karte „Your ams.identity email address is not confirmed“; dann „Use built-in sign-in instead“ und ams.identity
+  unter Settings. Stufe 3 (E21) zeigt es.
+- **ams.identity muss bei der Ersteinrichtung laufen** (offene Frage der Spezifikation): Sonst nennt die Karte den Grund
+  (E25), und es bleibt „Use built-in sign-in instead“.
+- **Anonyme Aufrufe im Zeitfenster:** Bis der erste Administrator existiert, ruft `POST /api/wizard/sso/start` eine
+  eingegebene Adresse auf (Discovery, dann V1 bis V4 an Schema, Host und Port dieser Adresse, E13), anonym, aber nur im
+  Zeitfenster der Ersteinrichtung (`WizardTimeoutPreProcessor`, `WizardSsoEndpoints.cs:118`; ab dem Start der
+  Anwendung, Standard 5 Minuten, einstellbar mit `Wizard:TimeoutSeconds`, `WizardTimeoutService.cs:11`, `:44`; die
+  SSO-Browsertests setzen 900 Sekunden, `docker-compose.sso-e2e.yml:24`) und höchstens eine
+  Registrierung zugleich (E24). Wer die Installation darin erreicht, kann sie also Anfragen an Adressen in ihrem Netz
+  schicken lassen und an den Meldungen (Grund der Discovery, Grund eines 400, gekürzt auf 200 Zeichen) etwas über die
+  Antwort lernen. Er könnte im selben Fenster ebenso selbst erster Administrator werden; das neue Risiko ist klein
+  gegen dieses bestehende. Annahme: hinnehmbar.
+- **Lehnt ams.identity den gerade registrierten Client bei der Anmeldung ab** (`invalid_client`), hilft „Try again“ im
+  Wizard nicht, denn es meldet nur erneut an (E24). Ausweg: „Use built-in sign-in instead“, dann „Reconnect“ unter
+  Settings; der Provider bleibt ausgeschaltet gespeichert (`WizardSsoService.cs:526-527`).
 - **Größe:** Backend, Test-Aussteller, zwei Seiten und viele Tests in einem PR; die Schritte sind so geordnet, dass
   Commits einzeln prüfbar sind.
 
 ## 10. Offene Fragen
 
 Die frühere Frage 1 (Aufrufe der Verwaltungsschnittstelle, Adresse, Recht) hat Marcus am 02.12.2026 beantwortet und am
-03.12.2026 berichtigt; die Antwort steht in E10 bis E14, E19, E21 bis E23 und unter „Risiken“.
+03.12.2026 berichtigt; die Antwort steht in E10 bis E14, E19, E21 bis E23 und unter „Risiken“. Die offene Frage der
+Spezifikation zur Ersteinrichtung hat Marcus am 03.12.2026 entschieden (E23 bis E25).
 
 1. **Verwaltungs-Client statt Konto** (offene Frage der Spezifikation): Vorschlag, nicht in diesem Vorhaben. Die
    Interaktion `Credentials` trägt ihn später als weitere Eingaben oder eigene Art, ohne Einrichtungslauf und Oberfläche
