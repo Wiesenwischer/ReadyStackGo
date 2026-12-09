@@ -27,6 +27,7 @@ docker restart readystackgo
 
 - **Built-in sign-in**: you create the administrator with username and password (below).
 - **WYSCH**: you connect this installation to WYSCH and sign in with your WYSCH account, which becomes the first administrator without a local password. The address of the installation must use HTTPS. See [Single Sign-On](/en/docs/configuration/single-sign-on/).
+- **ams.identity**: you enter an ams.identity account that may manage deployments once, ReadyStackGo registers itself at your tenant, and you sign in with ams.identity. The account you sign in with becomes the first administrator without a local password. See [Sign In with ams.identity](/en/docs/configuration/sign-in-with-ams-identity/#in-the-setup-wizard).
 
 ### Create Admin Account
 

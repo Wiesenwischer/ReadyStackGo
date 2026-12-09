@@ -13,6 +13,7 @@ The setup wizard starts with **How do you want to sign in?**:
 
 - **Built-in sign-in** creates the first administrator with username and password, as before.
 - **WYSCH** connects this installation to WYSCH and signs you in with your WYSCH account. That account becomes the first system administrator, **without a local password**.
+- **ams.identity** registers this installation at your ams.identity tenant with an account that may manage deployments, then signs you in with ams.identity. That account becomes the first system administrator as well. The steps are under [Sign In with ams.identity](/en/docs/configuration/sign-in-with-ams-identity/#in-the-setup-wizard).
 
 ![Sign-in method in the setup wizard](/images/docs/sso-01-wizard-method.png)
 

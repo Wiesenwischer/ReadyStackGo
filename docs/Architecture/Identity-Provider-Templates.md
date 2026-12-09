@@ -85,7 +85,10 @@ Weitere Arten (andere Kopplung, RFC 7591) kommen per DI dazu, ohne Einrichtungsl
 **Wizard:** Der erste Schritt bietet Vorlagen mit `offerInSetup` an, deren Art `Connect` mit fester Adresse oder
 `Credentials` hat. Bei `Credentials` startet `POST /api/wizard/sso/start` mit `authority` und `inputs`: Discovery der
 eingegebenen Adresse, Registrierung vom Server, Provider ausgeschaltet speichern, Lauf `Registered`, Antwort
-`signIn: true`; danach Anmeldung wie beim Koppeln. Eine gescheiterte Registrierung hinterlässt keinen Lauf.
+`signIn: true`; danach Anmeldung wie beim Koppeln. Eine gescheiterte Registrierung hinterlässt keinen Lauf, auch
+wenn erst das Speichern des Providers scheitert (der Lauf wird dann wieder entfernt). Es läuft höchstens eine
+Registrierung mit `Credentials` zugleich, für die ganze Installation (`WizardSsoRunStore.TryBeginRegistration`), denn
+vor dem ersten Administrator gibt es keine Sitzung; ein zweiter Start antwortet 409 `registration_running`.
 `GET /api/wizard/sso/registration-form` liefert die Eingaben mit dem Vorschlag für eine Adresse. „Try again“ meldet
 bei `Credentials` nur neu an. Unter Settings zeigt der Schritt „Register“ bei `Credentials` die Eingaben der Art
 (`CredentialsRegisterStep`) und registriert mit `inputs` vom Server (vorher die Discovery, falls sie nicht bestanden
@@ -125,8 +128,9 @@ secret instead“ speichert einen von Hand registrierten Provider (`registration
   gilt E14: Die alte Verbindung bleibt bis zur bestandenen Test-Anmeldung. Einschalten verlangt in jedem Fall eine
   Test-Anmeldung.
 - **Wizard** (`WizardSsoRun`, `WizardSsoService`): Start im Zeitfenster, dann bis zu 15 Minuten
-  (`Wizard:SsoRunSeconds`); legt den ersten SystemAdmin ohne Passwort an. Integrierter Weg und WYSCH-Weg teilen eine
-  Sperre in `SystemAdminRegistrationService`.
+  (`Wizard:SsoRunSeconds`); legt den ersten SystemAdmin ohne Passwort an. Drei Wege: integriert, Kopplung (WYSCH)
+  und Registrierung mit Zugangsdaten (ams.identity). Alle teilen die Sperre in `SystemAdminRegistrationService`;
+  der dritte hält dazu während der Registrierung die Sperre `WizardSsoRunStore.TryBeginRegistration`.
 
 ## Notzugang
 
