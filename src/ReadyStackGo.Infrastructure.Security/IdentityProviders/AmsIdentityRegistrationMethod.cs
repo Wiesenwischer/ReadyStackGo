@@ -78,7 +78,7 @@ public partial class AmsIdentityRegistrationMethod : IClientRegistrationMethod
 
         var tenant = AmsIdentityManagementClient.TenantAddress(context.Authority)
             ?? throw new ClientRegistrationException(ClientRegistrationErrors.RegistrationFailed,
-                "The provider address must end with /oidc, and its token endpoint must be at the same address. Check the provider address, or enter a client ID and secret instead.",
+                "The provider address must end with /oidc, and its token endpoint must be at the same address. Check the provider address.",
                 "ams.identity did not register this installation");
 
         var deploymentId = AmsIdentityManagementClient.DeploymentId(name);

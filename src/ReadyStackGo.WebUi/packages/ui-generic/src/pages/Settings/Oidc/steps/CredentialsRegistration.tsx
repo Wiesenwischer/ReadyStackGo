@@ -7,6 +7,7 @@ import { CheckIcon } from "../../../../components/sso/icons";
 import { canContinue } from "../setupSteps";
 import { StepFooter, StepHeading } from "./SetupSteps";
 import {
+  credentialsErrorText,
   initialInputValues,
   requiredInputsFilled,
   withoutInputError,
@@ -85,13 +86,11 @@ function useCredentialsRegistration(session: SetupSessionDto, onSession: Session
   return { form, naming, values, setValue, busy, error, register, reset };
 }
 
-/** Error notice of a failed registration, with the way out of "not permitted". */
+/** Error notice of a failed registration, with the manual way out where there is one. */
 function CredentialsErrorAlert({ error }: { error: CredentialsError }) {
   return (
     <Alert tone="error" title={error.title ?? "The registration failed"} testId="credentials-error">
-      {error.code === "not_permitted"
-        ? `${error.message} Use another account, or enter a client ID and secret that someone else created.`
-        : error.message}
+      {credentialsErrorText(error, { kind: "settings" })}
     </Alert>
   );
 }

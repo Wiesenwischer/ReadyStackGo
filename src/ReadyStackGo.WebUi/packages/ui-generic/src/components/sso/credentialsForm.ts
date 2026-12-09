@@ -37,14 +37,31 @@ export function whatHappensLines(form: RegistrationFormDto | null, redirectUri: 
 }
 
 /**
- * The text under the error's title. Without the right to register, the wizard names its own way
- * on: it has no manual entry, the built-in sign-in and Settings have.
+ * Where the form is shown. The step "Register" and "Reconnect" under Settings can fall back to a
+ * client ID and secret entered by hand; the wizard has no manual entry, its way on is the built-in
+ * sign-in now and the template later under Settings.
  */
-export function credentialsErrorText(error: CredentialsError, templateName: string): string {
-  if (error.code === "not_permitted") {
-    return `${error.message} Use another account, or use built-in sign-in now and add ${templateName} later under Settings › Single Sign-On.`;
+export type CredentialsPlace = { kind: "settings" } | { kind: "wizard"; templateName: string };
+
+/**
+ * The text under the error's title: the kind's text, then the way out of this place when the
+ * registration cannot succeed with this account (`not_permitted`) or at all (`registration_failed`).
+ * The kind's texts name no way out, because it depends on the place (plan E14).
+ */
+export function credentialsErrorText(error: CredentialsError, place: CredentialsPlace): string {
+  const wayOut = wayOutSentence(error.code, place);
+  return wayOut ? `${error.message} ${wayOut}` : error.message;
+}
+
+function wayOutSentence(code: string | undefined, place: CredentialsPlace): string | null {
+  const later = place.kind === "wizard" ? `use built-in sign-in now and add ${place.templateName} later under Settings › Single Sign-On.` : null;
+  if (code === "not_permitted") {
+    return later ? `Use another account, or ${later}` : "Use another account, or enter a client ID and secret that someone else created.";
   }
-  return error.message;
+  if (code === "registration_failed") {
+    return later ? `You can also ${later}` : "You can also enter a client ID and secret instead.";
+  }
+  return null;
 }
 
 /**

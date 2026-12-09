@@ -164,19 +164,48 @@ describe("provider address", () => {
 });
 
 describe("error text", () => {
-  it("shows the kind's message", () => {
-    expect(credentialsErrorText({ code: "credentials_rejected", message: "Nothing was registered." }, "ams.identity")).toBe(
-      "Nothing was registered.",
+  const wizard = { kind: "wizard", templateName: "ams.identity" } as const;
+  const settings = { kind: "settings" } as const;
+  const notPermitted = { code: "not_permitted", message: "It needs the right to manage deployments in ams.identity." };
+  const failed = { code: "registration_failed", message: "It refused the registration. Check the address of this installation." };
+
+  it.each(["credentials_rejected", "registration_name_taken", "unreachable", "inputs_invalid", "registration_running", undefined])(
+    "shows only the kind's message for %s, in both places",
+    (code) => {
+      const error = { code, message: "Nothing was registered." };
+      expect(credentialsErrorText(error, wizard)).toBe("Nothing was registered.");
+      expect(credentialsErrorText(error, settings)).toBe("Nothing was registered.");
+    },
+  );
+
+  it("without the right names the wizard's way on, not a manual entry", () => {
+    expect(credentialsErrorText(notPermitted, wizard)).toBe(
+      "It needs the right to manage deployments in ams.identity. Use another account, or use built-in sign-in now and add ams.identity later under Settings › Single Sign-On.",
     );
   });
 
-  it("without the right names the wizard's way on, not a manual entry", () => {
-    const text = credentialsErrorText(
-      { code: "not_permitted", message: "It needs the right to manage deployments in ams.identity." },
-      "ams.identity",
+  it("without the right names the manual entry under Settings", () => {
+    expect(credentialsErrorText(notPermitted, settings)).toBe(
+      "It needs the right to manage deployments in ams.identity. Use another account, or enter a client ID and secret that someone else created.",
     );
+  });
 
-    expect(text).toContain("use built-in sign-in now and add ams.identity later under Settings › Single Sign-On");
+  it("a refused registration names the built-in sign-in in the wizard", () => {
+    const text = credentialsErrorText(failed, wizard);
+
+    expect(text).toBe(
+      "It refused the registration. Check the address of this installation. You can also use built-in sign-in now and add ams.identity later under Settings › Single Sign-On.",
+    );
     expect(text).not.toContain("client ID");
+  });
+
+  it("a refused registration names the manual entry under Settings", () => {
+    expect(credentialsErrorText(failed, settings)).toBe(
+      "It refused the registration. Check the address of this installation. You can also enter a client ID and secret instead.",
+    );
+  });
+
+  it("names the template the wizard offers", () => {
+    expect(credentialsErrorText(failed, { kind: "wizard", templateName: "Other IdP" })).toContain("add Other IdP later");
   });
 });

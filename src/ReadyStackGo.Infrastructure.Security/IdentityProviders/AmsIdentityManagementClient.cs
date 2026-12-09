@@ -82,7 +82,7 @@ public class AmsIdentityManagementClient
             if (!response.IsSuccessStatusCode)
             {
                 throw Failed($"The discovery document of {authority} answered {(int)response.StatusCode}.",
-                    "The provider address must end with /oidc, and its token endpoint must be at the same address. Check the provider address, or enter a client ID and secret instead.");
+                    "The provider address must end with /oidc, and its token endpoint must be at the same address. Check the provider address.");
             }
             json = await response.Content.ReadAsStringAsync(ct);
         }
@@ -97,7 +97,7 @@ public class AmsIdentityManagementClient
         if (!OidcEndpointUrls.IsHttp(tokenEndpoint) || !SameOrigin(tokenEndpoint!, authority))
         {
             throw Failed("The token endpoint is missing or not at the provider address.",
-                "The provider address must end with /oidc, and its token endpoint must be at the same address. Check the provider address, or enter a client ID and secret instead.");
+                "The provider address must end with /oidc, and its token endpoint must be at the same address. Check the provider address.");
         }
         return tokenEndpoint!;
     }
@@ -149,7 +149,7 @@ public class AmsIdentityManagementClient
             // The tenant does not allow this sign-in (client, grant type); the password may be right.
             // Only the code is shown: error_description could repeat the account name.
             throw Failed($"The sign-in for registrations was refused ({error}).",
-                $"It does not allow this sign-in for registrations ({error}). Enter a client ID and secret instead.");
+                $"It does not allow this sign-in for registrations ({error}).");
         }
 
         throw Failed($"The sign-in answered {(int)response.StatusCode}.", Unexpected((int)response.StatusCode));
@@ -211,8 +211,8 @@ public class AmsIdentityManagementClient
             var reason = Reason(await response.Content.ReadAsStringAsync(ct), inputs);
             throw Failed("ams.identity refused the registration.",
                 reason == null
-                    ? "It refused the registration. Check the address of this installation in the step “This installation”, or enter a client ID and secret instead."
-                    : $"It refused the registration: {reason}. Check the address of this installation in the step “This installation”, or enter a client ID and secret instead.");
+                    ? "It refused the registration. Check the address of this installation."
+                    : $"It refused the registration: {reason}. Check the address of this installation.");
         }
         ThrowForManagementStatus(response);
     }
@@ -275,7 +275,7 @@ public class AmsIdentityManagementClient
         if (request.RequestUri == null || !SameOrigin(request.RequestUri.ToString(), authority))
         {
             throw Failed("A management call would leave the provider address.",
-                "The provider address must end with /oidc, and its token endpoint must be at the same address. Check the provider address, or enter a client ID and secret instead.");
+                "The provider address must end with /oidc, and its token endpoint must be at the same address. Check the provider address.");
         }
 
         var client = _httpClientFactory.CreateClient(HttpClientName);
@@ -385,7 +385,7 @@ public class AmsIdentityManagementClient
         (ex is TaskCanceledException && !ct.IsCancellationRequested);
 
     private static string Unexpected(int status) =>
-        $"It answered unexpectedly ({status}). Try again later, or enter a client ID and secret instead.";
+        $"It answered unexpectedly ({status}). Try again later.";
 
     private static ClientRegistrationException Unreachable(string authority, Exception? inner = null) =>
         new(ClientRegistrationErrors.Unreachable,

@@ -556,6 +556,53 @@ public class AmsIdentityRegistrationMethodTests
         ex.Message.Should().Contain(new string('x', 200) + "…").And.NotContain(new string('x', 201));
     }
 
+    /// <summary>
+    /// The kind's texts name no way out: it depends on the place (a client ID and secret under
+    /// Settings, the built-in sign-in in the wizard), so the UI adds it (E14).
+    /// </summary>
+    [Theory]
+    [InlineData("oauth-error", "It does not allow this sign-in for registrations (invalid_client).")]
+    [InlineData("refused-with-reason", "It refused the registration: The redirect uri is not allowed. Check the address of this installation.")]
+    [InlineData("refused-without-reason", "It refused the registration. Check the address of this installation.")]
+    [InlineData("unexpected-status", "It answered unexpectedly (409). Try again later.")]
+    [InlineData("address", "The provider address must end with /oidc, and its token endpoint must be at the same address. Check the provider address.")]
+    [InlineData("token-endpoint", "The provider address must end with /oidc, and its token endpoint must be at the same address. Check the provider address.")]
+    [InlineData("not-permitted", "It needs the right to manage deployments in ams.identity.")]
+    public async Task Start_FailureTexts_NameNoWayOut(string failure, string text)
+    {
+        RegistrationContext? context = null;
+        switch (failure)
+        {
+            case "oauth-error":
+                _http.Map(TokenEndpoint, _ => FakeHttpHandler.Json("""{"error":"invalid_client"}""", HttpStatusCode.BadRequest));
+                break;
+            case "refused-with-reason":
+                _http.Map(RegisterUrl, _ => FakeHttpHandler.Json("""{"detail":"The redirect uri is not allowed."}""", HttpStatusCode.BadRequest));
+                break;
+            case "refused-without-reason":
+                _http.Map(RegisterUrl, _ => new HttpResponseMessage(HttpStatusCode.BadRequest));
+                break;
+            case "unexpected-status":
+                _http.Map(RegisterUrl, _ => new HttpResponseMessage(HttpStatusCode.Conflict));
+                break;
+            case "address":
+                context = Context(authority: "https://identity.test/identity/main");
+                break;
+            case "token-endpoint":
+                _http.MapJson($"{Authority}/.well-known/openid-configuration",
+                    $$"""{"issuer":"{{Authority}}","token_endpoint":"https://elsewhere.test/token"}""");
+                break;
+            case "not-permitted":
+                _http.Map(DeploymentUrl, _ => new HttpResponseMessage(HttpStatusCode.Forbidden));
+                break;
+        }
+
+        var ex = await FailAsync(context);
+
+        ex.Message.Should().Be(text);
+        ex.Message.Should().NotContainAny("client ID", "instead", "This installation”");
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError)]
     [InlineData(HttpStatusCode.ServiceUnavailable)]

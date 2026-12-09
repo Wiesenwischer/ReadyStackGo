@@ -121,7 +121,7 @@ export function SsoCredentialsStep({ template, initialBaseUrl, onRegister, onBac
 
       {error && (
         <Alert tone="error" title={error.title ?? 'The registration failed'} testId="sso-credentials-error">
-          {credentialsErrorText(error, name)}
+          {credentialsErrorText(error, { kind: 'wizard', templateName: name })}
         </Alert>
       )}
 
