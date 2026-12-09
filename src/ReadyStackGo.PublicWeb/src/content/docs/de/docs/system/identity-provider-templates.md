@@ -10,17 +10,10 @@ Jeder Single-Sign-On-Provider entsteht aus einer **Vorlage**. Eine Vorlage besch
 | Id | Name | Adresse des Anbieters | Registrierung |
 |----|------|-----------------------|---------------|
 | `wysch` | WYSCH | `https://id.wysch.wiesenwischer.de/` (fest) | `pairing`: bei WYSCH verbinden und bestätigen, nichts abtippen |
+| `ams-identity` | ams.identity | vom Nutzer eingegeben, `https://<host>/identity/<tenant>/oidc` | `ams-identity`: ein Konto, das Deployments verwalten darf, wird einmal eingegeben, ReadyStackGo registriert sich selbst ([Anleitung](/de/docs/configuration/sign-in-with-ams-identity/)) |
 | `generic-oidc` | Generic OIDC | vom Nutzer eingegeben | `manual`: Client-ID und Secret werden eingetragen |
 
-`wysch` wird zusätzlich im ersten Schritt des Setup-Wizards angeboten.
-
-## Beispielvorlagen
-
-Vorlagen für weitere Anbieter liegen als Beispiele im ReadyStackGo-Repository unter [`examples/identity-provider-templates`](https://github.com/Wiesenwischer/ReadyStackGo/tree/main/examples/identity-provider-templates). Sie sind nicht eingebaut: Eine Distribution oder der Betreiber legt den Ordner ins Vorlagen-Verzeichnis (siehe unten).
-
-| Id | Name | Adresse des Anbieters | Registrierung | Anleitung |
-|----|------|-----------------------|---------------|-----------|
-| `ams-identity` | ams.identity | vom Nutzer eingegeben, `https://<host>/identity/<tenant>/oidc` | `manual` | [Anmeldung mit ams.identity](/de/docs/configuration/sign-in-with-ams-identity/) |
+`wysch` und `ams-identity` werden zusätzlich im ersten Schritt des Setup-Wizards angeboten.
 
 ## Format
 
@@ -61,14 +54,14 @@ identity-provider-templates/
 | `provider.name` | nein | Vorgeschlagener Provider-Name, Teil der Redirect-URI; Standard ist die Id |
 | `provider.displayName` | nein | Vorgeschlagener Anzeigename |
 | `authority.url` **oder** `authority.input` | ja, genau eins | Feste Adresse des Anbieters oder `{ "hint", "example" }` für eine Adresse, die der Nutzer eingibt |
-| `registration.kind` | ja | `manual` oder `pairing` |
+| `registration.kind` | ja | `manual`, `pairing` oder `ams-identity` |
 | `requirePar` | nein | Immer Pushed Authorization Requests (RFC 9126) nutzen |
 | `requireHttps` | nein | Die Installation muss HTTPS nutzen (http nur auf localhost) |
 | `scopes` | nein | Muss `openid` enthalten; Standard `openid profile email` |
 | `claims` | nein | Claim-Namen für Benutzername, Anzeigename und E-Mail |
 | `claimsFromUserInfo` | nein | Der Anbieter liefert diese Claims möglicherweise an seinem UserInfo-Endpunkt: ReadyStackGo liest dort, was dem ID-Token fehlt (siehe unten) |
 | `helpUrl` | nein | Link zu weiterer Hilfe |
-| `offerInSetup` | nein | Als Kachel im ersten Wizard-Schritt anbieten (Registrierung muss `pairing` und die Adresse fest sein) |
+| `offerInSetup` | nein | Als Kachel im ersten Wizard-Schritt anbieten (Registrierung `pairing` mit fester Adresse oder eine Registrierung mit Zugangsdaten wie `ams-identity`) |
 
 `icon.svg` ist ein SVG mit höchstens 64 KB. Es wird mit einer abschottenden Content Security Policy ausgeliefert und nur als Bild angezeigt. Vorlagen ohne Symbol zeigen einen Schlüssel.
 

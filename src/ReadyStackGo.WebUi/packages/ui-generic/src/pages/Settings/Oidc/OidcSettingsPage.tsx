@@ -7,7 +7,8 @@ import { StatusBadge } from "../../../components/ui/StatusBadge";
 import { ProviderMark } from "../../../components/sso/SsoComponents";
 import { CheckCircleIcon, XCircleIcon } from "../../../components/sso/icons";
 import { SettingsBreadcrumb, NoPasswordWarning } from "./oidcShared";
-import { formatDate, lastResultLabel } from "./oidcFormat";
+import { lastResultLabel } from "./oidcFormat";
+import { isRegisteredAutomatically, providerListMeta } from "./providerRegistration";
 
 // Settings › Single Sign-On (design frames 173:2891 "no providers", 173:3055 "providers").
 
@@ -15,18 +16,6 @@ const LOST_ERRORS: Record<string, string> = {
   registration_lost: "The connection could not be assigned to a setup in this browser. Start it again.",
   test_sign_in_lost: "The test sign-in could not be assigned to a setup in this browser. Start it again.",
 };
-
-function meta(p: OidcProviderSettingsDto): string {
-  const parts = [p.name, `${p.templateName} template`];
-  if (p.reconnectNeeded) {
-    parts.push(`${p.templateName} rejected the client (invalid_client), the connection was probably removed`);
-  } else if (p.isPaired && p.pairedAt) {
-    parts.push(`connected on ${formatDate(p.pairedAt)}`);
-  } else if (p.authority) {
-    parts.push(p.authority);
-  }
-  return parts.join(" · ");
-}
 
 function LastResult({ provider }: { provider: OidcProviderSettingsDto }) {
   const r = provider.lastResult;
@@ -151,7 +140,7 @@ export default function OidcSettingsPage() {
                     >
                       {p.displayName}
                     </Link>
-                    <div className="text-[13px] text-fg-muted">{meta(p)}</div>
+                    <div className="text-[13px] text-fg-muted">{providerListMeta(p)}</div>
                   </div>
                   <div className="flex items-center gap-2">
                     <StatusBadge tone={p.enabled ? "healthy" : "unknown"}>{p.enabled ? "Enabled" : "Disabled"}</StatusBadge>
@@ -164,7 +153,7 @@ export default function OidcSettingsPage() {
                     <Button variant="secondary" disabled={busy !== null} onClick={() => openWith(p, "test")}>
                       Test
                     </Button>
-                    {p.isPaired && (
+                    {isRegisteredAutomatically(p) && (
                       <Button variant="secondary" disabled={busy !== null} onClick={() => openWith(p, "reconnect")}>
                         Reconnect
                       </Button>

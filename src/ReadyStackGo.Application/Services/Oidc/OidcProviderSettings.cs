@@ -23,7 +23,7 @@ public class OidcProviderSettings
     /// <summary>Id of the template the provider was created from.</summary>
     public string Template { get; set; } = GenericTemplateId;
 
-    /// <summary>Registration kind copied from the template ("manual" or "pairing").</summary>
+    /// <summary>Registration kind copied from the template ("manual", "pairing", "ams-identity").</summary>
     public string Registration { get; set; } = RegistrationKinds.Manual;
 
     /// <summary>Pushed authorization requests are always used, even if the discovery does not require them.</summary>
@@ -39,11 +39,20 @@ public class OidcProviderSettings
     /// </summary>
     public bool ClaimsFromUserInfo { get; set; }
 
-    /// <summary>When the client credentials were obtained through pairing; null for manual providers.</summary>
+    /// <summary>
+    /// When ReadyStackGo obtained the client credentials itself (pairing or a registration with
+    /// credentials); null for manual providers.
+    /// </summary>
     public DateTime? PairedAt { get; set; }
 
     /// <summary>The provider account that confirmed the pairing, if the protocol reported it.</summary>
     public string? PairedBy { get; set; }
+
+    /// <summary>
+    /// The name of the registration at the provider (registration with credentials), fixed on
+    /// "Reconnect" so the same registration is renewed; null for other kinds.
+    /// </summary>
+    public string? RegisteredAs { get; set; }
 
     /// <summary>
     /// Match sign-ins to existing users and invitations by email even if the provider did not
@@ -82,6 +91,7 @@ public class OidcProviderSettings
         ClaimsFromUserInfo = ClaimsFromUserInfo,
         PairedAt = PairedAt,
         PairedBy = PairedBy,
+        RegisteredAs = RegisteredAs,
         TrustUnverifiedEmail = TrustUnverifiedEmail,
         TestedSignIn = TestedSignIn,
         LastResult = LastResult,
@@ -94,6 +104,9 @@ public static class RegistrationKinds
 {
     public const string Manual = "manual";
     public const string Pairing = "pairing";
+
+    /// <summary>Registration at ams.identity with an account that may manage deployments.</summary>
+    public const string AmsIdentity = "ams-identity";
 }
 
 /// <summary>Claim names a provider uses for username, display name and email.</summary>

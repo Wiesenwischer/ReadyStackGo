@@ -30,6 +30,8 @@ export default defineConfig({
     navigationTimeout: 30 * 1000,
   },
   projects: [
+    // Needs a fresh installation of its own: scripts/sso-e2e.sh runs it alone, then resets the stack.
+    { name: 'sso-wizard-ams-identity', testMatch: ['**/sso-wizard-ams-identity.spec.ts'], use: browser },
     { name: 'sso', testMatch: ['**/sso-wysch.spec.ts'], use: browser },
     // A template from the templates directory whose provider delivers claims at UserInfo.
     { name: 'sso-ams-identity', testMatch: ['**/sso-ams-identity.spec.ts'], dependencies: ['sso'], use: browser },

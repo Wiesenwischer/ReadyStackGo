@@ -178,6 +178,15 @@ public sealed class ProviderState : IDisposable
 
     public ConcurrentDictionary<string, AccessGrant> AccessTokens { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Access tokens of the management API (password grant for ams.identity:cli).</summary>
+    public ConcurrentDictionary<string, ManagementGrant> ManagementTokens { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Deployments registered through the management API, by deployment id.</summary>
+    public ConcurrentDictionary<string, ManagedDeployment> Deployments { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Test control: delay of every management call in milliseconds.</summary>
+    public volatile int ManagementDelayMilliseconds;
+
     /// <summary>
     /// Test control: the id tokens of the UserInfo issuer carry the email and profile claims too
     /// (a provider that puts them into the id token and offers UserInfo as well).

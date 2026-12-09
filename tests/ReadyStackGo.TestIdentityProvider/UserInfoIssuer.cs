@@ -143,6 +143,12 @@ internal static class UserInfoIssuer
         group.MapPost("/token", async (HttpRequest request) =>
         {
             var form = await request.ReadFormAsync();
+            // Sign-ins of the management API (registration with credentials) come first.
+            if (AmsIdentityManagement.TryPasswordGrant(form, state) is { } passwordGrant)
+            {
+                return passwordGrant;
+            }
+
             var client = state.Authenticate(form["client_id"], form["client_secret"]);
             if (client == null)
             {

@@ -1,96 +1,91 @@
 ---
 title: Anmeldung mit ams.identity
-description: ams.identity, einen OpenID-Connect-Identity-Provider, für die Anmeldung an ReadyStackGo nutzen. Vorlage ergänzen, Client beim Anbieter registrieren, Anmeldung testen und den Provider einschalten.
+description: ams.identity, einen OpenID-Connect-Identity-Provider, für die Anmeldung an ReadyStackGo nutzen. ReadyStackGo registriert sich mit einem Konto, das Deployments verwalten darf, im Einrichtungs-Wizard oder unter Settings; ein von Hand registrierter Client geht ebenfalls.
 ---
 
-**ams.identity** ist ein OpenID-Connect-Identity-Provider. ReadyStackGo meldet Benutzer darüber mit der Vorlage **ams.identity** an.
+**ams.identity** ist ein OpenID-Connect-Identity-Provider. ReadyStackGo meldet Benutzer darüber mit der eingebauten Vorlage **ams.identity** an. Alles Allgemeine funktioniert wie unter [Single Sign-On](/de/docs/configuration/single-sign-on/) beschrieben: wer sich anmelden darf, der Schutz vor dem Aussperren und der Notzugang.
 
-Die Vorlage ist **nicht in ReadyStackGo eingebaut**. Eine Distribution kann sie mitbringen; beim Standard-Image ergänzen Sie einen Ordner (Schritt 1). Alles Weitere funktioniert wie unter [Single Sign-On](/de/docs/configuration/single-sign-on/) beschrieben: wer sich anmelden darf, der Test, der Schutz vor dem Aussperren und der Notzugang.
+Es gibt zwei Wege, ams.identity anzubinden:
+
+- **Im Einrichtungs-Wizard** einer neuen Installation: Sie geben einmal ein ams.identity-Konto ein, das Deployments verwalten darf, und ReadyStackGo registriert sich selbst bei Ihrem Mandanten. Niemand tippt Client-ID oder Secret ab. Das Konto, mit dem Sie sich danach anmelden, wird der erste Administrator.
+- **Unter Settings → Single Sign-On**, jederzeit: dieselbe Registrierung mit einem Konto, oder Client-ID und Secret eines Clients, den jemand bei ams.identity registriert hat.
 
 ## Was Sie brauchen
 
 - Die **OpenID-Connect-Adresse Ihres Mandanten**. Sie hat die Form `https://<host>/identity/<tenant>/oidc`.
-- Jemanden, der bei ams.identity einen Client registrieren darf.
+- Ein ams.identity-Konto mit dem Recht **ManageDeployments** oder einen Client, den jemand für Sie registriert hat. ReadyStackGo nutzt Kontoname und Passwort einmal für die Registrierung und speichert sie nie.
 - Der ReadyStackGo-Container muss diese Adresse **erreichen** und ihrem **Zertifikat vertrauen**.
-- Benutzer mit einer **bestätigten E-Mail-Adresse** bei ams.identity und einem Konto oder einer offenen Einladung mit derselben Adresse in ReadyStackGo. Rollen vergibt ReadyStackGo, sie kommen nie vom Anbieter.
+- Benutzer mit einer **bestätigten E-Mail-Adresse** bei ams.identity. Rollen vergibt ReadyStackGo, sie kommen nie vom Anbieter.
 
-## 1. Vorlage ergänzen
+## Im Einrichtungs-Wizard
 
-Überspringen Sie diesen Schritt, wenn Ihre Distribution **ams.identity** unter **Settings → Single Sign-On → Add provider** schon anbietet.
+1. Wählen Sie in einer neuen Installation unter **How do you want to sign in?** die Kachel **ams.identity** und gehen Sie weiter.
+2. Prüfen Sie die **Adresse dieser Installation**. Sie ist aus der Adresse im Browser vorgeschlagen und wird die Basis-Adresse von ReadyStackGo.
+3. Geben Sie die **ams.identity-Adresse** Ihres Mandanten ein.
+4. Geben Sie **Kontoname** und **Passwort** eines Kontos ein, das Deployments verwalten darf, und prüfen Sie den **Registrierungsnamen**. Er ist aus der Adresse dieser Installation vorgeschlagen und darf Kleinbuchstaben, Ziffern, Punkte, Bindestriche und Unterstriche enthalten (bis zu 60 Zeichen). ReadyStackGo registriert sich als Deployment `rsgo:<Registrierungsname>` mit dem Client `rsgo:<Registrierungsname>:web`.
+5. Wählen Sie **Register and sign in with ams.identity**. ReadyStackGo prüft die Adresse, registriert sich bei Ihrem Mandanten und schickt Sie zu ams.identity. Melden Sie sich dort an: Dieses Konto wird der erste System-Administrator, und der Provider ist eingeschaltet.
 
-Kopieren Sie den Ordner [`examples/identity-provider-templates/ams-identity`](https://github.com/Wiesenwischer/ReadyStackGo/tree/main/examples/identity-provider-templates) aus dem ReadyStackGo-Repository neben Ihre `docker-compose.yml` und binden Sie ihn ein:
+| Meldung | Ursache und Abhilfe |
+|---------|---------------------|
+| **ams.identity rejected the account name or password** | Prüfen Sie beides. Registriert wurde nichts. |
+| **This account may not register clients** | Dem Konto fehlt das Recht ManageDeployments. Nehmen Sie ein anderes Konto, oder richten Sie jetzt die eingebaute Anmeldung ein und fügen Sie ams.identity später unter Settings hinzu. |
+| **The name … is already taken** | Unter diesem Namen ist eine andere Installation registriert, und ReadyStackGo überschreibt sie nie. Wählen Sie einen anderen Registrierungsnamen. |
+| **ams.identity is not reachable** | Die Adresse ist nicht die OpenID-Connect-Adresse des Mandanten (sie endet mit `/identity/<tenant>/oidc`), oder der Container erreicht den Anbieter nicht oder vertraut seinem Zertifikat nicht. |
+| **ams.identity did not register this installation** | Der Mandant hat die Registrierung abgelehnt; die Meldung nennt seinen Grund. |
 
-```yaml
-services:
-  readystackgo:
-    volumes:
-      - ./identity-provider-templates:/app/identity-provider-templates:ro
-```
+Eine erneute Registrierung unter demselben Namen von derselben Adresse erneuert die eigene Registrierung dieser Installation und ersetzt ihr Client-Secret. Die Registrierung ersetzt das ganze Deployment bei ams.identity: Was dort von Hand ergänzt wurde, geht verloren.
 
-```text
-identity-provider-templates/
-└── ams-identity/
-    └── template.json
-```
+:::note[Installationen ohne HTTPS]
+Die Vorlage erzwingt kein HTTPS, weil viele Installationen unter `http://server:8080` laufen. Ob der Mandant eine solche Redirect-URI annimmt, entscheidet sich dort; eine Ablehnung wird mit ihrem Grund gemeldet.
+:::
 
-Übernehmen Sie die Einbindung mit `docker compose up -d`. Ist das Verzeichnis einmal eingebunden, erscheinen Vorlagen, die Sie später hineinlegen, nach höchstens 30 Sekunden, ohne Neustart.
+## Unter Settings
+
+Wählen Sie unter **Settings → Single Sign-On → Add provider** die Vorlage **ams.identity** und gehen Sie weiter.
 
 ![Die Vorlage ams.identity in der Vorlagenauswahl](/images/docs/sso-ams-identity-01-template.png)
 
-## 2. Adresse Ihres Mandanten eingeben
-
-Wählen Sie **ams.identity** und gehen Sie weiter. Geben Sie die OpenID-Connect-Adresse Ihres Mandanten ein; ReadyStackGo liest sofort das Discovery-Dokument.
+Geben Sie die OpenID-Connect-Adresse Ihres Mandanten ein; ReadyStackGo liest sofort das Discovery-Dokument. Eine Adresse ohne das Ende `/oidc` reicht nicht: ReadyStackGo meldet dann **Discovery document not found**.
 
 ![Adresse eines ams.identity-Mandanten](/images/docs/sso-ams-identity-02-address.png)
 
-Die Adresse endet mit `/oidc`. Eine Adresse ohne dieses Ende reicht nicht: ReadyStackGo meldet dann **Discovery document not found**.
+![Schritt Register mit Kontoname, Passwort und Registrierungsnamen](/images/docs/sso-ams-identity-03-register.png)
 
-## 3. Client bei ams.identity registrieren
+Geben Sie im Schritt **Register** **Kontoname** und **Passwort** eines Kontos ein, das Deployments verwalten darf, prüfen Sie den **Registrierungsnamen** und wählen Sie **Register automatically**. ReadyStackGo registriert sich bei Ihrem Mandanten und zeigt **Registered as rsgo:<Registrierungsname>:web**; die Meldungen sind dieselben wie im Einrichtungs-Wizard.
 
-Der Schritt **This installation** zeigt die Adresse von ReadyStackGo und die **Redirect-URI**.
-
-![Redirect-URI dieser Installation](/images/docs/sso-ams-identity-03-redirect-uri.png)
-
-Registrieren Sie bei ams.identity einen Client für ReadyStackGo mit diesen Eigenschaften:
+Ohne ein solches Konto wählen Sie **Enter client ID and secret instead**. Der Schritt **This installation** hat die **Redirect-URI** gezeigt; jemand, der bei ams.identity Clients registrieren darf, legt mit diesen Eigenschaften einen Client für ReadyStackGo an, und Sie tragen dessen **Client-ID** und **Client-Secret** ein. Der Provider ist dann ein von Hand registrierter:
 
 | Eigenschaft | Wert |
 |-------------|------|
 | Anmeldung im Browser | Authorization-Code-Flow |
-| Redirect-URI für die Anmeldung | Genau die Redirect-URI, die ReadyStackGo zeigt, `https://<Ihre Adresse>/api/auth/oidc/ams-identity/callback`. Kopieren Sie sie; Anbieter vergleichen sie Zeichen für Zeichen. |
-| Scopes | `profile` und `email` |
+| Redirect-URI für die Anmeldung | Genau die Redirect-URI, die ReadyStackGo zeigt, `https://<Ihre Adresse>/api/auth/oidc/ams-identity/callback` |
+| Scopes | `openid`, `profile` und `email` |
 | Anmeldung des Clients | Ein Client-Secret |
 
-Wie man einen Client registriert, beschreibt die Dokumentation von ams.identity. Tragen Sie danach **Client-ID** und **Client-Secret** im Schritt **Register** ein. ReadyStackGo speichert das Secret verschlüsselt und zeigt es nie wieder an.
-
-:::note[Installationen ohne HTTPS]
-Die Vorlage erzwingt kein HTTPS, weil viele Installationen unter `http://server:8080` laufen. Ob der Anbieter eine solche Redirect-URI annimmt, entscheidet sich dort.
-:::
-
-## 4. Testen
-
-Die **Prüfungen ohne Anmeldung** laufen vom Server aus: Discovery-Dokument, Issuer und Endpunkte. Bei dieser Vorlage prüfen sie außerdem, dass das Discovery-Dokument einen **UserInfo-Endpunkt nennt**; aufgerufen wird der Endpunkt erst bei der Test-Anmeldung. Auch Client-ID und Secret prüft erst die Test-Anmeldung, außer der Anbieter bietet Pushed Authorization Requests an.
-
-Starten Sie dann die **Test-Anmeldung** und melden Sie sich einmal bei ams.identity an. ReadyStackGo zeigt, was angekommen ist:
+Starten Sie dann die **Test-Anmeldung**. ReadyStackGo zeigt, was angekommen ist:
 
 ![Angaben der Test-Anmeldung mit ams.identity](/images/docs/sso-ams-identity-04-test-sign-in.png)
 
 | Meldung | Ursache und Abhilfe |
 |---------|---------------------|
 | **Discovery document not found** | Die Adresse ist nicht die OpenID-Connect-Adresse des Mandanten. Sie endet mit `/identity/<tenant>/oidc`. |
-| **Discovery document not reachable** | Der Container erreicht den Anbieter nicht oder vertraut dessen Zertifikat nicht. |
 | **Issuer does not match the provider address** | Geben Sie die Adresse genau so ein, wie der Mandant sie als Issuer meldet. |
 | Der Anbieter zeigt einen Fehler statt der Anmeldeseite | Die Client-ID ist dort unbekannt, oder die Redirect-URI ist für sie nicht registriert. |
 | **Client ID and secret rejected** | Kopieren Sie das Client-Secret noch einmal. |
 | **The provider sends no email address** | Der Client darf den Scope `email` nicht anfragen. |
-| **The email address is not confirmed** | Der Anbieter meldet die Adresse nicht als bestätigt. Bestätigen Sie sie dort. Nur wenn Sie wissen, dass in Ihrem Mandanten jede Adresse ihrem Benutzer gehört, schalten Sie beim Speichern **Trust unverified email addresses** ein. |
-
-## 5. Speichern und anmelden
+| **The email address is not confirmed** | Bestätigen Sie die Adresse beim Anbieter. Nur wenn in Ihrem Mandanten jede Adresse ihrem Benutzer gehört, schalten Sie beim Speichern **Trust unverified email addresses** ein. |
 
 Nach einer bestandenen Test-Anmeldung können Sie den Provider **einschalten**. Die Anmeldeseite bietet dann **Sign in with ams.identity** an.
 
 ![Anmeldeseite mit ams.identity](/images/docs/sso-ams-identity-05-login.png)
 
 Behalten Sie einen Zugang, der nicht vom Anbieter abhängt: einen System-Administrator mit lokalem Passwort oder den [Notzugang](/de/docs/configuration/single-sign-on/#notzugang) aus dem Container.
+
+## Reconnect
+
+Lehnt ams.identity Client-ID und Secret eines Providers ab, der sich selbst registriert hat, etwa weil der Client dort entfernt oder geändert wurde, zeigt der Provider in der Liste und auf seiner Seite **Reconnect needed**. Wählen Sie **Reconnect** und geben Sie noch einmal ein Konto ein, das Deployments verwalten darf. ReadyStackGo erneuert dieselbe Registrierung (ihr Name ist dort nicht änderbar) und erhält eine neue Client-ID und ein neues Secret. Sie gelten sofort; ist dieser Provider Ihr einziger Anmeldeweg, gelten sie nach einer erfolgreichen Test-Anmeldung. Ohne ein solches Konto macht **Enter client ID and secret instead** den Provider zu einem von Hand registrierten.
+
+![Reconnect: erneut bei ams.identity registrieren](/images/docs/sso-ams-identity-06-reconnect.png)
 
 ## So arbeitet die Vorlage
 
@@ -105,13 +100,16 @@ Behalten Sie einen Zugang, der nicht vom Anbieter abhängt: einen System-Adminis
       "example": "https://identity.example.com/identity/main/oidc"
     }
   },
-  "registration": { "kind": "manual" },
+  "registration": { "kind": "ams-identity" },
   "scopes": "openid profile email",
   "claims": { "username": "preferred_username", "displayName": "name", "email": "email" },
-  "claimsFromUserInfo": true
+  "claimsFromUserInfo": true,
+  "offerInSetup": true
 }
 ```
 
-`claimsFromUserInfo` ist die eine Einstellung, die sich von Generic OIDC unterscheidet. Mit ihr liest ReadyStackGo E-Mail-Adresse und Namen aus dem ID-Token und fragt den UserInfo-Endpunkt des Anbieters nach allem, was dem ID-Token fehlt.
+Die Registrierungsart `ams-identity` fragt Kontoname, Passwort und Registrierungsnamen ab und registriert ReadyStackGo über die Verwaltungsschnittstelle von ams.identity. Mit `claimsFromUserInfo` fragt ReadyStackGo den UserInfo-Endpunkt nach E-Mail-Adresse und Namen, die dem ID-Token fehlen. Alle Felder stehen unter [Identity-Provider-Vorlagen](/de/docs/system/identity-provider-templates/).
 
-Die Vorlage setzt sie auf eine **Annahme** hin: dass ams.identity diese Angaben möglicherweise am UserInfo-Endpunkt liefert und nicht im ID-Token. Mit einer Anmeldung an einer echten Installation ist das nicht bestätigt. Die Vorlage funktioniert in beiden Fällen: Trägt das ID-Token schon alle Angaben, ruft ReadyStackGo UserInfo gar nicht auf. Alle Felder stehen unter [Identity-Provider-Vorlagen](/de/docs/system/identity-provider-templates/).
+:::caution[Frühere Beispielvorlage]
+Frühere Versionen lieferten die Vorlage als Beispiel zum Einbinden ins Vorlagen-Verzeichnis. Eine eingebundene Kopie ersetzt die eingebaute Vorlage: Der Einrichtungs-Wizard bietet ams.identity dann nicht an, und die Registrierung mit einem Konto fehlt. Entfernen Sie die Einbindung.
+:::

@@ -3,7 +3,37 @@ import { isHttpUrl } from '../lib/urls';
 
 // --- Templates ---
 
-export type RegistrationInteraction = 'manualEntry' | 'connect';
+export type RegistrationInteraction = 'manualEntry' | 'connect' | 'credentials';
+
+/** An input a registration with credentials asks for. */
+export interface RegistrationInputDto {
+  id: string;
+  label: string;
+  hint?: string | null;
+  /** Shown as a password field; never kept after the registration. */
+  secret: boolean;
+  required: boolean;
+  /** Value the field starts with. */
+  suggestion?: string | null;
+  /** The value names the registration at the provider (fixed on "Reconnect"). */
+  namesRegistration: boolean;
+}
+
+/** Kind-specific texts of the "Register" step; `whatHappens` may contain `{redirectUri}`. */
+export interface RegistrationTextsDto {
+  intro: string;
+  reconnectIntro: string;
+  whatHappens: string[];
+  notStored: string;
+  wrongAccount: string;
+  noAccount: string;
+  haveAccount: string;
+}
+
+export interface RegistrationFormDto {
+  inputs: RegistrationInputDto[];
+  texts: RegistrationTextsDto;
+}
 
 export interface IdentityProviderTemplateDto {
   id: string;
@@ -21,6 +51,10 @@ export interface IdentityProviderTemplateDto {
   interaction: RegistrationInteraction;
   requireHttps: boolean;
   helpUrl?: string | null;
+  /** Suggested provider name (part of the redirect URI). */
+  providerName?: string;
+  /** Inputs and texts of a registration with credentials; null for other kinds. */
+  registrationForm?: RegistrationFormDto | null;
 }
 
 export async function getOidcTemplates(): Promise<IdentityProviderTemplateDto[]> {
@@ -93,6 +127,12 @@ export interface SetupSessionDto {
   hasClientSecret: boolean;
   pairedAt?: string | null;
   pairedBy?: string | null;
+  /** Name of the registration at the provider (registration with credentials). */
+  registeredAs?: string | null;
+  /** Client ID and secret were entered by hand for a kind with credentials. */
+  manualFallback?: boolean;
+  /** Inputs and texts of a kind with entered credentials; null for other kinds. */
+  registrationForm?: RegistrationFormDto | null;
   /** Credentials were obtained by a registration in this session (connect or reconnect). */
   registeredInSession: boolean;
   /** A Reconnect of a paired provider took the new credentials over right away. */
@@ -139,7 +179,10 @@ export const setupApi = {
     apiPost<SetupSessionDto>(`/api/settings/oidc/setup/${encodeURIComponent(id)}/discovery`, { authority }),
   installation: (id: string, baseUrl: string, name?: string) =>
     apiPost<SetupSessionDto>(`/api/settings/oidc/setup/${encodeURIComponent(id)}/installation`, { baseUrl, name }),
-  register: (id: string, credentials?: { clientId?: string; clientSecret?: string; scopes?: string }) =>
+  register: (
+    id: string,
+    credentials?: { clientId?: string; clientSecret?: string; scopes?: string; inputs?: Record<string, string> },
+  ) =>
     apiPost<RegistrationResponse>(`/api/settings/oidc/setup/${encodeURIComponent(id)}/registration`, credentials ?? {}),
   completeRegistration: (id: string) =>
     apiPost<SetupSessionDto>(`/api/settings/oidc/setup/${encodeURIComponent(id)}/registration/complete`, {}),
@@ -220,8 +263,17 @@ export const wizardSsoSignInUrl = '/api/wizard/sso/sign-in';
 
 export const wizardSsoApi = {
   templates: () => apiGet<IdentityProviderTemplateDto[]>('/api/wizard/sso/templates'),
-  start: (templateId: string, baseUrl: string) =>
-    apiPost<WizardSsoStartResponse>('/api/wizard/sso/start', { templateId, baseUrl }),
+  /**
+   * Starts a run. A template with a pairing answers with the form to post; a template with
+   * entered credentials (`authority`, `inputs`) registers on the server and answers `signIn: true`.
+   */
+  start: (templateId: string, baseUrl: string, credentials?: { authority?: string; inputs?: Record<string, string> }) =>
+    apiPost<WizardSsoStartResponse>('/api/wizard/sso/start', { templateId, baseUrl, ...credentials }),
+  /** Inputs of a template with entered credentials, with the suggestion for this address. */
+  registrationForm: (templateId: string, baseUrl: string) =>
+    apiGet<RegistrationFormDto>(
+      `/api/wizard/sso/registration-form?templateId=${encodeURIComponent(templateId)}&baseUrl=${encodeURIComponent(baseUrl)}`,
+    ),
   status: () => apiGet<WizardSsoRunDto>('/api/wizard/sso/status'),
   continue: () => apiPost<WizardSsoRunDto>('/api/wizard/sso/continue'),
   retry: () => apiPost<WizardSsoStartResponse>('/api/wizard/sso/retry'),

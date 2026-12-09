@@ -1,4 +1,4 @@
-import type { CheckReportDto, SetupSessionDto } from "@rsgo/core";
+import type { CheckReportDto, RegistrationInteraction, SetupSessionDto } from "@rsgo/core";
 
 // Pure logic of "Add provider" (plan docs/plans/identity-provider-vorlagen.md E10–E14;
 // design docs/specs/identity-provider-vorlagen/entwurf, frames "add provider: …").
@@ -12,7 +12,8 @@ export interface SetupStep {
 
 /** Template data the steps depend on (before a session exists only the template is known). */
 export interface StepSource {
-  interaction: "manualEntry" | "connect";
+  /** "credentials" shows the step "Register" with the inputs of the kind, e.g. account and password. */
+  interaction: RegistrationInteraction;
   hasFixedAuthority: boolean;
 }
 

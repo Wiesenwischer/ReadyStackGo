@@ -25,9 +25,16 @@ export default defineConfig({
     // A provider with a certificate of an internal authority; the ReadyStackGo container must trust it itself.
     ignoreHTTPSErrors: process.env.RSGO_LIVE_IGNORE_HTTPS_ERRORS === '1',
   },
+  // Each project needs a fresh installation of its own; scripts/live-ams-identity.sh runs them one by one.
   projects: [
     {
+      name: 'live-wizard',
+      testMatch: ['**/live-wizard-ams-identity.spec.ts'],
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+    },
+    {
       name: 'live',
+      testMatch: ['**/live-ams-identity.spec.ts'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
   ],

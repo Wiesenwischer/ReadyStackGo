@@ -1,4 +1,5 @@
 import { apiGet, apiPost, apiPut } from './client';
+import type { RegistrationInteraction } from './identityProviders';
 
 // --- SMTP settings ---
 
@@ -58,7 +59,14 @@ export interface OidcProviderSettingsDto {
   templateName: string;
   iconUrl?: string | null;
   registration: string;
+  /** Only for the kind pairing. */
   isPaired: boolean;
+  /** The registration kind obtained the credentials itself (pairing, ams-identity). */
+  registeredAutomatically?: boolean;
+  /** Interaction of the registration kind. */
+  registrationInteraction?: RegistrationInteraction;
+  /** Name of the registration at the provider, e.g. rsgo:<name>; null if none. */
+  registeredAs?: string | null;
   pairedAt?: string | null;
   pairedBy?: string | null;
   trustUnverifiedEmail: boolean;

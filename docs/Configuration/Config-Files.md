@@ -172,7 +172,8 @@ entries read as "Generic OIDC" with "Trust unverified email addresses" on.
 | `name` | Id in routes and account links; fixed once created |
 | `template`, `registration`, `requirePar`, `claims` | Copied from the template when the provider was created (missing: `generic-oidc`, `manual`, `false`, standard claims) |
 | `claimsFromUserInfo` | Copied from the template: read the claims the id token lacks from the provider's UserInfo endpoint (missing: `false`) |
-| `pairedAt`, `pairedBy` | When and by whom the credentials were obtained through pairing |
+| `pairedAt`, `pairedBy` | When ReadyStackGo obtained the credentials itself (pairing or a registration with credentials), and by whom if the protocol reports it |
+| `registeredAs` | Name of the registration at the provider (registration with credentials, e.g. `rsgo.example.com` for the ams.identity deployment `rsgo:rsgo.example.com`); fixed on Reconnect |
 | `trustUnverifiedEmail` | Match by email even if the provider did not confirm it (missing: `true`) |
 | `testedSignIn` | Last passed test sign-in and the SHA-256 fingerprint of the connection it was made with |
 | `lastResult` | Last checks, test sign-in or sign-in result, shown in the provider list |

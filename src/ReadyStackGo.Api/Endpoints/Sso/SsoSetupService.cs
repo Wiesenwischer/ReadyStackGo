@@ -10,19 +10,45 @@ namespace ReadyStackGo.API.Endpoints.Sso;
 /// <summary>A setup step failed for a reason the UI shows (HTTP status and machine-readable code).</summary>
 public class SsoSetupException : Exception
 {
-    public SsoSetupException(string code, string message, int statusCode = StatusCodes.Status400BadRequest, string? reason = null)
+    public SsoSetupException(string code, string message, int statusCode = StatusCodes.Status400BadRequest, string? reason = null,
+        string? title = null, IReadOnlyDictionary<string, string>? inputErrors = null)
         : base(message)
     {
         Code = code;
         StatusCode = statusCode;
         Reason = reason;
+        Title = title;
+        InputErrors = inputErrors;
     }
+
+    /// <summary>
+    /// A failed registration with credentials, with the kind's title and field texts. Never 401
+    /// or 403: the web client signs out on 401, and the wizard reads 403 as "setup window closed".
+    /// </summary>
+    public static SsoSetupException FromRegistration(ClientRegistrationException ex) => new(
+        ex.Code,
+        ex.Message,
+        ex.Code switch
+        {
+            ClientRegistrationErrors.Unreachable => StatusCodes.Status502BadGateway,
+            ClientRegistrationErrors.RegistrationNameTaken => StatusCodes.Status409Conflict,
+            ClientRegistrationErrors.InputsInvalid or ClientRegistrationErrors.InputMissing => StatusCodes.Status400BadRequest,
+            _ => StatusCodes.Status422UnprocessableEntity
+        },
+        title: ex.Title,
+        inputErrors: ex.InputMessages.Count > 0 ? ex.InputMessages : null);
 
     public string Code { get; }
     public int StatusCode { get; }
 
     /// <summary>The underlying cause on its own (e.g. "connection refused"), for UIs that build their own text.</summary>
     public string? Reason { get; }
+
+    /// <summary>Title of the message, when the error has its own (registration with credentials).</summary>
+    public string? Title { get; }
+
+    /// <summary>Texts for single fields (field id → text).</summary>
+    public IReadOnlyDictionary<string, string>? InputErrors { get; }
 }
 
 /// <summary>
@@ -129,6 +155,7 @@ public class SsoSetupService
             EncryptedClientSecret = string.IsNullOrEmpty(provider.ClientSecret) ? null : _encryption.Encrypt(provider.ClientSecret),
             PairedAt = provider.PairedAt,
             PairedBy = provider.PairedBy,
+            RegisteredAs = provider.RegisteredAs,
             ProviderFingerprintAtStart = OidcConnectionFingerprint.Compute(provider)
         };
         _sessions.Put(session);
@@ -235,6 +262,18 @@ public class SsoSetupService
             InvalidateConnectionResults(session);
         }
 
+        // A client registered with credentials knows only the old redirect URI: drop it, the next
+        // registration renews the same registration (it was obtained in this session).
+        if (session.RegisteredInSession && !session.ManualFallback &&
+            _registrationMethods.FirstOrDefault(m => m.Kind == session.RegistrationKind)?.Interaction == RegistrationInteraction.Credentials &&
+            session.RedirectUri != null && session.RegisteredRedirectUri != null &&
+            !string.Equals(session.RedirectUri, session.RegisteredRedirectUri, StringComparison.Ordinal))
+        {
+            session.ClientId = null;
+            session.EncryptedClientSecret = null;
+            session.RegisteredInSession = false;
+        }
+
         await _systemConfig.SetBaseUrlAsync(normalized);
         _sessions.Put(session);
     }
@@ -263,6 +302,131 @@ public class SsoSetupService
             session.EncryptedClientSecret = _encryption.Encrypt(clientSecret);
         }
         InvalidateConnectionResults(session);
+        _sessions.Put(session);
+    }
+
+    /// <summary>
+    /// Step "Register" of a kind with entered credentials (E5): runs the discovery first if it has
+    /// not passed, so no credentials go to an address that is not a provider, then registers from
+    /// the server. The inputs live only for this call. A second call while one runs answers 409.
+    /// After "Reconnect" the new credentials take effect right away when E7 allows it.
+    /// </summary>
+    public async Task RegisterWithInputsAsync(SsoSetupSession session, IReadOnlyDictionary<string, string> inputs, User actingUser, CancellationToken ct)
+    {
+        var method = Method(session.RegistrationKind);
+        if (method.Interaction != RegistrationInteraction.Credentials)
+        {
+            throw new SsoSetupException("registration_inputs_unsupported", "This provider is not registered with entered credentials.");
+        }
+        EnsureReadyForRegistration(session);
+
+        if (!session.TryBeginRegistration())
+        {
+            throw new SsoSetupException("registration_running", "A registration is already running for this setup.", StatusCodes.Status409Conflict);
+        }
+        try
+        {
+            if (session.Discovery?.Items.FirstOrDefault(i => i.Id == OidcCheckIds.Discovery)?.Status != OidcCheckStatus.Passed)
+            {
+                var report = await CheckDiscoveryAsync(session, session.Authority, ct);
+                if (report.Items.FirstOrDefault(i => i.Id == OidcCheckIds.Discovery)?.Status != OidcCheckStatus.Passed)
+                {
+                    var detail = report.Items.FirstOrDefault(i => i.Status == OidcCheckStatus.Failed)?.Detail;
+                    throw new SsoSetupException(ClientRegistrationErrors.Unreachable,
+                        $"ReadyStackGo found no OpenID Connect discovery at {session.Authority}. Check the provider address and the network, then try again.",
+                        StatusCodes.Status502BadGateway, detail, title: "The provider is not reachable");
+                }
+            }
+
+            var values = new RegistrationInputValues(inputs);
+            var naming = method.DescribeForm(session.BaseUrl)?.NamingInput;
+            if (naming != null && !string.IsNullOrEmpty(session.RegisteredAs) && !session.IsNew)
+            {
+                // "Reconnect" renews the provider's own registration; another name from the browser does not count.
+                values = values.With(naming.Id, session.RegisteredAs);
+            }
+
+            var context = RegistrationContext(session, SsoTokens.NewToken()) with
+            {
+                Inputs = values,
+                ClientIdsRegisteredInSession = session.ClientIdsRegisteredInSession.ToList()
+            };
+
+            RegistrationStart start;
+            try
+            {
+                start = await method.StartAsync(context, ct);
+            }
+            catch (ClientRegistrationException ex)
+            {
+                _logger.LogWarning("Registration with credentials for {Provider} failed: {Code}", session.Name, ex.Code);
+                throw SsoSetupException.FromRegistration(ex);
+            }
+
+            var client = start.Client
+                ?? throw new SsoSetupException(ClientRegistrationErrors.RegistrationFailed, "The registration returned no credentials.",
+                    StatusCodes.Status422UnprocessableEntity);
+            ApplyRegisteredClient(session, client);
+            session.RegisteredRedirectUri = session.RedirectUri;
+            // Not cancelled with the request: the provider has issued the new secret already.
+            await AdoptRegisteredCredentialsAsync(session, actingUser, CancellationToken.None);
+            _sessions.Put(session);
+        }
+        finally
+        {
+            session.EndRegistration();
+        }
+    }
+
+    /// <summary>
+    /// E7: after "Reconnect" with entered credentials the new client ID and secret take effect right
+    /// away if (a) their redirect URI is the one ReadyStackGo signs in with now, (b) the provider's
+    /// connection was not changed elsewhere since the session started or last took it over, and
+    /// (c) the provider is not the acting user's only way to sign in (enabled and
+    /// <see cref="IsOnlySignInOfAsync"/>). The provider issued the credentials for exactly this
+    /// redirect URI, so no check of client ID and secret is needed first. Otherwise they take
+    /// effect after a passing test sign-in. Enabling a disabled provider still needs a test sign-in:
+    /// its tested fingerprint stays the old one.
+    /// </summary>
+    private async Task AdoptRegisteredCredentialsAsync(SsoSetupSession session, User actingUser, CancellationToken ct)
+    {
+        if (session.IsNew || session.ExistingProvider == null || !session.RegisteredInSession || session.ManualFallback)
+        {
+            return;
+        }
+        var signInBaseUrl = await _systemConfig.GetEffectiveBaseUrlAsync();
+        if (!string.Equals(BaseUrlRules.ProviderRedirectUri(signInBaseUrl, session.Name), session.RedirectUri, StringComparison.Ordinal))
+        {
+            return;
+        }
+        var existing = await _settings.GetByNameAsync(session.ExistingProvider, ct);
+        if (existing == null || ChangedElsewhere(session, existing))
+        {
+            return;
+        }
+        if (existing.Enabled && await IsOnlySignInOfAsync(actingUser, existing.Name, ct))
+        {
+            return;
+        }
+
+        ApplyConnection(existing, session);
+        existing.ReconnectNeeded = false;
+        await _settings.UpdateAsync(existing, ct);
+
+        session.AdoptedAfterPairing = true;
+        session.ProviderFingerprintAtStart = OidcConnectionFingerprint.Compute(existing);
+        _logger.LogInformation("Reconnect of {Provider}: new client {ClientId} taken over after the registration", existing.Name, existing.ClientId);
+    }
+
+    /// <summary>"Enter client ID and secret instead" for a kind with entered credentials (E6).</summary>
+    public void SetManualFallback(SsoSetupSession session, string? clientId, string? clientSecret, string? scopes)
+    {
+        SetManualCredentials(session, clientId, clientSecret, scopes);
+        session.ManualFallback = true;
+        session.RegisteredInSession = false;
+        session.PairedAt = null;
+        session.PairedBy = null;
+        session.RegisteredAs = null;
         _sessions.Put(session);
     }
 
@@ -434,24 +598,32 @@ public class SsoSetupService
     }
 
     /// <summary>
-    /// A paired provider has no secret anybody could copy: rejected credentials mean the
-    /// connection was removed at the provider, and the way out is Reconnect (design frame 176:4851).
+    /// True if the session's provider gets its credentials from its registration kind (pairing,
+    /// ams-identity) and not from somebody typing them; the manual way out of a kind with entered
+    /// credentials counts as manual (E4, E6).
     /// </summary>
-    internal static OidcCheckReport ForRegistrationKind(OidcCheckReport report, SsoSetupSession session)
+    public bool ObtainsCredentials(SsoSetupSession session) =>
+        !session.ManualFallback && ClientRegistrationMethods.ObtainsCredentials(_registrationMethods, session.RegistrationKind);
+
+    /// <summary>
+    /// A provider whose kind obtained the credentials has no secret anybody could copy: rejected
+    /// credentials mean the client was removed or changed at the provider, and the way out is
+    /// Reconnect (design frame 176:4851; E4 for kinds with entered credentials).
+    /// </summary>
+    internal OidcCheckReport ForRegistrationKind(OidcCheckReport report, SsoSetupSession session)
     {
-        if (session.RegistrationKind != RegistrationKinds.Pairing)
+        if (!ObtainsCredentials(session))
         {
             return report;
         }
         var name = string.IsNullOrWhiteSpace(session.DisplayName) ? "The provider" : session.DisplayName;
+        var detail = ClientRegistrationMethods.Find(_registrationMethods, session.RegistrationKind)?.Interaction == RegistrationInteraction.Credentials
+            ? $"{name} answered invalid_client. The client was probably removed or changed in {name}. " +
+              "Reconnect to register this installation again."
+            : $"{name} answered invalid_client. The connection was probably removed in {name}. " +
+              "Reconnect to connect this installation again.";
         var items = report.Items
-            .Select(i => i.Code == OidcErrorCodes.InvalidClient
-                ? i with
-                {
-                    Detail = $"{name} answered invalid_client. The connection was probably removed in {name}. " +
-                             "Reconnect to connect this installation again."
-                }
-                : i)
+            .Select(i => i.Code == OidcErrorCodes.InvalidClient ? i with { Detail = detail } : i)
             .ToList();
         return report with { Items = items };
     }
@@ -480,7 +652,7 @@ public class SsoSetupService
             await _settings.RecordResultAsync(session.ExistingProvider!, new OidcLastResult(
                 SystemClock.UtcNow, OidcResultKinds.Checks, report.Passed,
                 report.Passed ? "Checks passed" : string.Join("; ", report.Items.Where(i => i.Status == OidcCheckStatus.Failed).Select(i => i.Title))),
-                reconnectNeeded: report.Items.Any(i => i.Code == OidcErrorCodes.InvalidClient) && session.RegistrationKind == RegistrationKinds.Pairing ? true : null,
+                reconnectNeeded: report.Items.Any(i => i.Code == OidcErrorCodes.InvalidClient) && ObtainsCredentials(session) ? true : null,
                 ct);
         }
         return report;
@@ -699,6 +871,9 @@ public class SsoSetupService
     public string Fingerprint(SsoSetupSession session) =>
         OidcConnectionFingerprint.Compute(session.Authority ?? string.Empty, session.ClientId ?? string.Empty, Secret(session), session.Scopes);
 
+    /// <summary>The kind with this name, without case like <see cref="OidcProviderSettings.IsPaired"/>; null if unknown.</summary>
+    public IClientRegistrationMethod? FindMethod(string? kind) => ClientRegistrationMethods.Find(_registrationMethods, kind);
+
     public IClientRegistrationMethod Method(string kind) =>
         _registrationMethods.FirstOrDefault(m => m.Kind == kind)
         ?? throw new SsoSetupException("registration_unknown", $"Registration kind '{kind}' is not available.");
@@ -768,6 +943,15 @@ public class SsoSetupService
         target.Scopes = session.Scopes;
         target.PairedAt = session.PairedAt;
         target.PairedBy = session.PairedBy;
+        if (session.ManualFallback)
+        {
+            target.Registration = RegistrationKinds.Manual;
+            target.RegisteredAs = null;
+        }
+        else if (session.RegisteredAs != null)
+        {
+            target.RegisteredAs = session.RegisteredAs;
+        }
     }
 
     private OidcProviderSettings ToProviderSettings(SsoSetupSession session) => new()
@@ -779,12 +963,13 @@ public class SsoSetupService
         ClientSecret = Secret(session),
         Scopes = session.Scopes,
         Template = session.TemplateId,
-        Registration = session.RegistrationKind,
+        Registration = session.ManualFallback ? RegistrationKinds.Manual : session.RegistrationKind,
         RequirePar = session.RequirePar,
         Claims = session.Claims,
         ClaimsFromUserInfo = session.ClaimsFromUserInfo,
-        PairedAt = session.PairedAt,
-        PairedBy = session.PairedBy,
+        PairedAt = session.ManualFallback ? null : session.PairedAt,
+        PairedBy = session.ManualFallback ? null : session.PairedBy,
+        RegisteredAs = session.ManualFallback ? null : session.RegisteredAs,
         TrustUnverifiedEmail = session.TrustUnverifiedEmail
     };
 
@@ -807,6 +992,12 @@ public class SsoSetupService
         session.PairedAt = client.RegisteredAt;
         session.PairedBy = client.ConfirmedBy;
         session.RegisteredInSession = true;
+        session.ManualFallback = false;
+        if (client.RegistrationName != null)
+        {
+            session.RegisteredAs = client.RegistrationName;
+            session.ClientIdsRegisteredInSession.Add(client.ClientId);
+        }
         session.AdoptedAfterPairing = false;
         session.RegistrationError = null;
         session.RegistrationErrorDescription = null;

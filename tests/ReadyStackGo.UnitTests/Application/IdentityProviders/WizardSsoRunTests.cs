@@ -338,6 +338,55 @@ public class WizardSsoRunTests
 
     #region Retry
 
+    [Fact]
+    public void Constructor_WithEnteredAuthority_KeepsIt_WithoutIt_IsNull()
+    {
+        new WizardSsoRun("run-2", "ams-identity", "secret", "https://rsgo.example.com", Now, WizardSsoRun.DefaultDuration,
+            "https://identity.example.com/identity/main/oidc").Authority.Should().Be("https://identity.example.com/identity/main/oidc");
+        NewRun().Authority.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(WizardSsoFailure.Cancelled)]
+    [InlineData(WizardSsoFailure.Unreachable)]
+    [InlineData(WizardSsoFailure.RegistrationFailed)]
+    [InlineData(WizardSsoFailure.SignInFailed)]
+    public void Retry_SignInOnly_WithSavedProvider_AlwaysGoesBackToRegistered(string reason)
+    {
+        // A run with entered credentials registered on the server at its start: nothing to pair again.
+        var run = RegisteredRun();
+        run.Fail(reason);
+
+        run.Retry(Now, signInOnly: true);
+
+        run.State.Should().Be(WizardSsoRunState.Registered);
+        run.ProviderName.Should().Be("wysch");
+    }
+
+    [Fact]
+    public void Retry_SignInOnly_WithoutSavedProvider_GoesBackToStarted()
+    {
+        var run = NewRun();
+        run.Fail(WizardSsoFailure.Cancelled);
+
+        run.Retry(Now, signInOnly: true);
+
+        run.State.Should().Be(WizardSsoRunState.Started);
+    }
+
+    [Theory]
+    [InlineData(WizardSsoFailure.Expired)]
+    [InlineData(WizardSsoFailure.CompletedElsewhere)]
+    public void Retry_SignInOnly_AfterFinalFailure_Throws(string reason)
+    {
+        var run = RegisteredRun();
+        run.Fail(reason);
+
+        var act = () => run.Retry(Now, signInOnly: true);
+
+        act.Should().Throw<InvalidOperationException>();
+    }
+
     [Theory]
     [InlineData(WizardSsoFailure.Unreachable)]
     [InlineData(WizardSsoFailure.Cancelled)]

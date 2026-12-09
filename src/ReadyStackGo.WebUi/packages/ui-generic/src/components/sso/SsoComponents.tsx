@@ -40,6 +40,7 @@ export function ProviderButton({
   disabled,
   className = "",
   testId,
+  type = "button",
 }: {
   label: string;
   iconUrl?: string | null;
@@ -47,10 +48,12 @@ export function ProviderButton({
   disabled?: boolean;
   className?: string;
   testId?: string;
+  /** "submit" lets the Enter key of a form's field trigger the button. */
+  type?: "button" | "submit";
 }) {
   return (
     <button
-      type="button"
+      type={type}
       onClick={onClick}
       disabled={disabled}
       data-testid={testId}

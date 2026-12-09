@@ -65,17 +65,20 @@ public class OidcChallengeEndpoint : Endpoint<OidcRouteRequest>
     private readonly IOidcService _oidc;
     private readonly ISystemConfigService _systemConfig;
     private readonly SsoFlowStore _flows;
+    private readonly IEnumerable<IClientRegistrationMethod> _registrationMethods;
 
     public OidcChallengeEndpoint(
         IOidcSettingsService settings,
         IOidcService oidc,
         ISystemConfigService systemConfig,
-        SsoFlowStore flows)
+        SsoFlowStore flows,
+        IEnumerable<IClientRegistrationMethod> registrationMethods)
     {
         _settings = settings;
         _oidc = oidc;
         _systemConfig = systemConfig;
         _flows = flows;
+        _registrationMethods = registrationMethods;
     }
 
     public override void Configure()
@@ -106,7 +109,7 @@ public class OidcChallengeEndpoint : Endpoint<OidcRouteRequest>
 
         if (!result.Succeeded)
         {
-            var error = await OidcSignInFailures.RecordAsync(_settings, provider, result.Error!, result.ErrorDescription, ct);
+            var error = await OidcSignInFailures.RecordAsync(_settings, _registrationMethods, provider, result.Error!, result.ErrorDescription, ct);
             await Send.RedirectAsync($"{baseUrl}/login?error={error}", isPermanent: false, allowRemoteRedirects: true);
             return;
         }
@@ -147,6 +150,7 @@ public class OidcCallbackEndpoint : Endpoint<OidcCallbackRequest>
     private readonly SsoSetupService _setup;
     private readonly WizardSsoService _wizard;
     private readonly ILogger<OidcCallbackEndpoint> _logger;
+    private readonly IEnumerable<IClientRegistrationMethod> _registrationMethods;
 
     public OidcCallbackEndpoint(
         IOidcSettingsService settings,
@@ -157,7 +161,8 @@ public class OidcCallbackEndpoint : Endpoint<OidcCallbackRequest>
         ITokenService tokenService,
         SsoSetupService setup,
         WizardSsoService wizard,
-        ILogger<OidcCallbackEndpoint> logger)
+        ILogger<OidcCallbackEndpoint> logger,
+        IEnumerable<IClientRegistrationMethod> registrationMethods)
     {
         _settings = settings;
         _oidc = oidc;
@@ -168,6 +173,7 @@ public class OidcCallbackEndpoint : Endpoint<OidcCallbackRequest>
         _setup = setup;
         _wizard = wizard;
         _logger = logger;
+        _registrationMethods = registrationMethods;
     }
 
     public override void Configure()
@@ -219,7 +225,7 @@ public class OidcCallbackEndpoint : Endpoint<OidcCallbackRequest>
         var exchange = await _oidc.ExchangeCodeAsync(provider, req.Code, flow.RedirectUri, flow.CodeVerifier, flow.Nonce, ct);
         if (!exchange.Succeeded)
         {
-            var error = await OidcSignInFailures.RecordAsync(_settings, provider, exchange.Error!, exchange.ErrorDescription, ct);
+            var error = await OidcSignInFailures.RecordAsync(_settings, _registrationMethods, provider, exchange.Error!, exchange.ErrorDescription, ct);
             await Redirect($"{baseUrl}/login?error={error}");
             return;
         }
@@ -251,12 +257,14 @@ public class OidcCallbackEndpoint : Endpoint<OidcCallbackRequest>
 internal static class OidcSignInFailures
 {
     /// <summary>
-    /// Records the failure as the provider's last result. invalid_client of a paired provider
-    /// marks it "Reconnect needed" (the pairing was probably removed at the provider).
-    /// Returns the error code for the login page.
+    /// Records the failure as the provider's last result. invalid_client of a provider whose
+    /// registration kind obtained the credentials itself (pairing, ams-identity) marks it
+    /// "Reconnect needed": its client was probably removed or changed at the provider, and nobody
+    /// has a secret to copy. Unknown kinds behave like manual. Returns the error code for the login page.
     /// </summary>
     public static async Task<string> RecordAsync(
-        IOidcSettingsService settings, OidcProviderSettings provider, string error, string? description, CancellationToken ct)
+        IOidcSettingsService settings, IEnumerable<IClientRegistrationMethod> registrationMethods,
+        OidcProviderSettings provider, string error, string? description, CancellationToken ct)
     {
         var (loginError, message) = error switch
         {
@@ -266,7 +274,8 @@ internal static class OidcSignInFailures
             _ => (OidcSignInErrors.Failed, $"Sign-in failed: {description ?? error}")
         };
 
-        bool? reconnectNeeded = error == OidcErrorCodes.InvalidClient && provider.IsPaired ? true : null;
+        bool? reconnectNeeded = error == OidcErrorCodes.InvalidClient
+            && ClientRegistrationMethods.ObtainsCredentials(registrationMethods, provider.Registration) ? true : null;
         await settings.RecordResultAsync(provider.Name,
             new OidcLastResult(SystemClock.UtcNow, OidcResultKinds.SignIn, false, message),
             reconnectNeeded, ct);

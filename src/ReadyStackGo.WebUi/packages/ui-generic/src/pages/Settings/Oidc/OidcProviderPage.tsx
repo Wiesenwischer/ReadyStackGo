@@ -11,9 +11,17 @@ import { Alert } from "../../../components/ui/Alert";
 import { Button } from "../../../components/ui/Button";
 import { CopyField, TextField, Toggle } from "../../../components/ui/FormControls";
 import { Card, SettingsBreadcrumb } from "./oidcShared";
-import { formatDate } from "./oidcFormat";
 import { ConnectStep, TestPanel } from "./steps/SetupSteps";
+import { CredentialsReconnect } from "./steps/CredentialsRegistration";
 import { connectionChanges, redirectUriFor } from "./setupSteps";
+import {
+  connectionDescription,
+  isRegisteredAutomatically,
+  reconnectNeededText,
+  registersWithCredentials,
+  registrationRow,
+  removalNote,
+} from "./providerRegistration";
 
 // Settings › Single Sign-On › <provider> (design frame 176:4851): connection, Test, Reconnect,
 // sign-in settings, and the lockout protection (plan E14).
@@ -135,7 +143,7 @@ export default function OidcProviderPage() {
     try {
       let s = await ensureSession();
       // The Connection card of a manually registered provider is saved too (E14), not dropped.
-      const changes = provider && !provider.isPaired
+      const changes = provider && !isRegisteredAutomatically(provider)
         ? connectionChanges(s, { authority, clientId, clientSecret, scopes })
         : { authority: false, client: false };
       if (changes.authority) s = await setupApi.discovery(s.id, authority.trim());
@@ -223,8 +231,9 @@ export default function OidcProviderPage() {
   }
 
   const locked = provider.isOnlySignInOfCurrentUser;
-  const isPaired = provider.isPaired;
-  const templateName = provider.templateName;
+  const automatic = isRegisteredAutomatically(provider);
+  const credentials = registersWithCredentials(provider);
+  const reconnectNeeded = reconnectNeededText(provider);
 
   return (
     <div className="mx-auto max-w-screen-2xl p-4 md:p-6 2xl:p-10">
@@ -234,14 +243,14 @@ export default function OidcProviderPage() {
         <div>
           <h2 className="text-[26px] font-bold leading-[34px] text-fg">{provider.displayName}</h2>
           <p className="text-sm text-fg-secondary">
-            {templateName} template · {provider.enabled ? "enabled" : "disabled"}
+            {provider.templateName} template · {provider.enabled ? "enabled" : "disabled"}
           </p>
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => startMode("test")} data-testid="provider-test">
             Test
           </Button>
-          {isPaired && (
+          {automatic && (
             <Button variant="secondary" onClick={() => startMode("reconnect")} data-testid="provider-reconnect">
               Reconnect
             </Button>
@@ -257,6 +266,11 @@ export default function OidcProviderPage() {
           </Alert>
         )}
         {error && <Alert tone="error" title="Something went wrong">{error}</Alert>}
+        {reconnectNeeded && (
+          <Alert tone="warning" title="Reconnect needed" testId="reconnect-needed">
+            {reconnectNeeded}
+          </Alert>
+        )}
         {session?.providerChangedElsewhere && (
           <Alert tone="warning" title="The connection was changed elsewhere" testId="provider-changed-elsewhere">
             Someone changed this provider's connection after you opened it, so the changes and test results on this
@@ -272,23 +286,17 @@ export default function OidcProviderPage() {
 
         <Card
           title="Connection"
-          description={
-            isPaired
-              ? `Set up by the ${templateName} template. Reconnect replaces client ID and secret, for example after the connection was removed in ${templateName}.`
-              : "Changes to the connection take effect after a successful test sign-in while the provider is enabled."
-          }
+          description={connectionDescription(provider)}
           testId="connection-card"
         >
-          {isPaired ? (
+          {automatic ? (
             <dl className="flex flex-col gap-2.5 text-[13px]">
               {[
-                ["Provider address", `${provider.authority} (fixed by the template)`],
+                // The address of a kind with entered credentials comes from the user, not the template.
+                ["Provider address", credentials ? provider.authority : `${provider.authority} (fixed by the template)`],
                 ["Client ID", provider.clientId],
                 ["Client secret", provider.hasClientSecret ? "Stored encrypted" : "Not set"],
-                [
-                  "Connected",
-                  provider.pairedAt ? `${formatDate(provider.pairedAt)}${provider.pairedBy ? ` by ${provider.pairedBy}` : ""}` : "—",
-                ],
+                registrationRow(provider),
               ].map(([key, value]) => (
                 <div key={key} className="flex gap-3">
                   <dt className="w-[150px] shrink-0 font-medium text-fg-muted">{key}</dt>
@@ -330,20 +338,29 @@ export default function OidcProviderPage() {
 
         {mode === "reconnect" && session && (
           <Card testId="reconnect-card">
-            <ConnectStep
-              session={session}
-              onSession={onSession}
-              onNext={() => setMode("test")}
-              onCancel={() => setMode("none")}
-              reconnect
-            />
+            {credentials ? (
+              <CredentialsReconnect
+                session={session}
+                onSession={onSession}
+                onNext={() => setMode("test")}
+                onCancel={() => setMode("none")}
+              />
+            ) : (
+              <ConnectStep
+                session={session}
+                onSession={onSession}
+                onNext={() => setMode("test")}
+                onCancel={() => setMode("none")}
+                reconnect
+              />
+            )}
           </Card>
         )}
 
         {mode === "test" && session && (
           <Card title="Test" testId="test-card">
             <TestPanel session={session} onSession={onSession} failedAlert={false} />
-            {provider.reconnectNeeded && isPaired && session.checks?.items.some((i) => i.code === "invalid_client") && (
+            {provider.reconnectNeeded && automatic && session.checks?.items.some((i) => i.code === "invalid_client") && (
               <div>
                 <Button onClick={() => setMode("reconnect")}>Reconnect</Button>
               </div>
@@ -380,7 +397,7 @@ export default function OidcProviderPage() {
           {confirmRemove && (
             <Alert tone="warning" title={`Remove ${provider.displayName}?`}>
               Users linked to this provider can no longer sign in with it, and their links are removed.
-              {isPaired ? ` Remove the connection in ${templateName} as well.` : ""}
+              {removalNote(provider)}
               <div className="mt-3 flex gap-2">
                 <Button onClick={remove} disabled={busy} data-testid="confirm-remove">
                   Remove provider

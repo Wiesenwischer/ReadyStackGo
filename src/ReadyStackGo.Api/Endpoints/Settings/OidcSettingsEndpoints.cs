@@ -30,7 +30,18 @@ public class OidcProviderSettingsDto
     /// <summary>The redirect URI to register at the provider; null while no base URL is set.</summary>
     public string? RedirectUri { get; set; }
     public string Registration { get; set; } = string.Empty;
+
+    /// <summary>Only for the kind pairing, so a UI that offers Reconnect by pairing shows no wrong button.</summary>
     public bool IsPaired { get; set; }
+
+    /// <summary>True if the registration kind obtained the credentials itself (pairing, ams-identity); unknown kinds: false.</summary>
+    public bool RegisteredAutomatically { get; set; }
+
+    /// <summary>Interaction of the registration kind: manualEntry, connect or credentials.</summary>
+    public string RegistrationInteraction { get; set; } = "manualEntry";
+
+    /// <summary>Name of the registration at the provider, e.g. rsgo:&lt;name&gt; (E8); null if none.</summary>
+    public string? RegisteredAs { get; set; }
     public DateTime? PairedAt { get; set; }
     public string? PairedBy { get; set; }
     public bool TrustUnverifiedEmail { get; set; }
@@ -91,6 +102,7 @@ public class GetOidcSettingsEndpoint : EndpointWithoutRequest<OidcSettingsDto>
         foreach (var p in providers)
         {
             var template = _templates.GetTemplate(p.Template);
+            var kind = _setup.FindMethod(p.Registration);
             list.Add(new OidcProviderSettingsDto
             {
                 Name = p.Name,
@@ -106,6 +118,9 @@ public class GetOidcSettingsEndpoint : EndpointWithoutRequest<OidcSettingsDto>
                 RedirectUri = baseUrl == null ? null : BaseUrlRules.ProviderRedirectUri(baseUrl, p.Name),
                 Registration = p.Registration,
                 IsPaired = p.IsPaired,
+                RegisteredAutomatically = kind?.ObtainsCredentials ?? false,
+                RegistrationInteraction = IdentityProviderTemplateDto.InteractionName(kind?.Interaction),
+                RegisteredAs = p.RegisteredAs,
                 PairedAt = p.PairedAt,
                 PairedBy = p.PairedBy,
                 TrustUnverifiedEmail = p.TrustUnverifiedEmail,
@@ -239,6 +254,12 @@ public class RegistrationRequest : SetupSessionRequest
     public string? ClientId { get; set; }
     public string? ClientSecret { get; set; }
     public string? Scopes { get; set; }
+
+    /// <summary>
+    /// Values of a kind with entered credentials (input id → value); used for this call only,
+    /// never stored or logged.
+    /// </summary>
+    public Dictionary<string, string>? Inputs { get; set; }
 }
 
 public class SaveSetupRequest : SetupSessionRequest
@@ -327,6 +348,9 @@ public abstract class SetupSessionEndpointBase<TRequest> : Endpoint<TRequest> wh
             HasClientSecret = !string.IsNullOrEmpty(session.EncryptedClientSecret),
             PairedAt = session.PairedAt,
             PairedBy = session.PairedBy,
+            RegisteredAs = session.RegisteredAs,
+            ManualFallback = session.ManualFallback,
+            RegistrationForm = RegistrationFormDto.From(Methods.FirstOrDefault(m => m.Kind == session.RegistrationKind)?.DescribeForm(session.BaseUrl)),
             RegisteredInSession = session.RegisteredInSession,
             AdoptedAfterPairing = session.AdoptedAfterPairing,
             ConnectionPending = await Setup.ConnectionPendingAsync(session, CancellationToken.None),
@@ -510,9 +534,28 @@ public class SetupRegistrationEndpoint : SetupSessionEndpointBase<RegistrationRe
     protected override async Task<object?> RunAsync(RegistrationRequest req, Domain.IdentityAccess.Users.User user, CancellationToken ct)
     {
         var session = Setup.Get(req.Id, user.Id.Value);
-        if (Setup.Method(session.RegistrationKind).Interaction == RegistrationInteraction.ManualEntry)
+        var interaction = Setup.Method(session.RegistrationKind).Interaction;
+        if (interaction == RegistrationInteraction.ManualEntry)
         {
             Setup.SetManualCredentials(session, req.ClientId, req.ClientSecret, req.Scopes);
+            return new { session = await ToDtoAsync(session) };
+        }
+
+        if (interaction == RegistrationInteraction.Credentials)
+        {
+            if (req.Inputs != null && !string.IsNullOrEmpty(req.ClientId))
+            {
+                throw new SsoSetupException("registration_ambiguous", "Send either the registration inputs or a client ID, not both.");
+            }
+            if (req.Inputs != null)
+            {
+                await Setup.RegisterWithInputsAsync(session, req.Inputs, user, ct);
+            }
+            else
+            {
+                // "Enter client ID and secret instead": a manually registered provider (E6).
+                Setup.SetManualFallback(session, req.ClientId, req.ClientSecret, req.Scopes);
+            }
             return new { session = await ToDtoAsync(session) };
         }
 

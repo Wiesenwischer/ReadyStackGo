@@ -26,13 +26,26 @@ export class ApiError extends Error {
   readonly code?: string;
   /** The underlying cause on its own, when the endpoint returns one (`{ code, message, reason }`). */
   readonly reason?: string;
+  /** Title of the message, when the endpoint returns its own (registration with credentials). */
+  readonly title?: string;
+  /** Texts for single fields (field id → text), when the endpoint returns them. */
+  readonly inputErrors?: Record<string, string>;
 
-  constructor(message: string, status: number, code?: string, reason?: string) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    reason?: string,
+    title?: string,
+    inputErrors?: Record<string, string>,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.reason = reason;
+    this.title = title;
+    this.inputErrors = inputErrors;
   }
 }
 
@@ -52,7 +65,14 @@ async function toApiError(response: Response): Promise<ApiError> {
     }
     const message = body.error ?? body.message ?? body.detail ?? body.title ?? fallback;
     const reason = typeof body.reason === 'string' ? body.reason : undefined;
-    return new ApiError(String(message), response.status, code, reason);
+    const title = typeof body.title === 'string' && typeof body.message === 'string' ? body.title : undefined;
+    const inputErrors =
+      body.inputErrors && typeof body.inputErrors === 'object' && !Array.isArray(body.inputErrors)
+        ? (Object.fromEntries(
+            Object.entries(body.inputErrors).filter(([, v]) => typeof v === 'string'),
+          ) as Record<string, string>)
+        : undefined;
+    return new ApiError(String(message), response.status, code, reason, title, inputErrors);
   } catch {
     return new ApiError(fallback, response.status);
   }
