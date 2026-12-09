@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { RSGO, api, pickTestUser, screenshots, setLocalPassword, signInWithPassword, signOut, testIdp } from './helpers/sso';
+import { IDP, RSGO, api, pickTestUser, screenshots, setLocalPassword, signInWithPassword, signOut, testIdp } from './helpers/sso';
 
 /**
  * Sign-in with the built-in template "ams.identity" (plan docs/plans/ams-identity-anmeldung.md E8,
@@ -20,12 +20,23 @@ const AUTHORITY = 'http://test-idp:9090/identity/main/oidc';
 const ADMIN = 'alex';
 const ADMIN_PASSWORD = 'AmsIdentity123';
 
+/** Delays every management call of the test identity provider (0 switches it off). */
+async function managementDelay(milliseconds: number) {
+  const response = await fetch(`${IDP}/test/management/delay/${milliseconds}`, { method: 'POST' });
+  expect(response.status).toBe(204);
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Single sign-on with the ams.identity template (test identity provider)', () => {
   test.beforeAll(async () => {
     await testIdp('start');
     expect(setLocalPassword(ADMIN, ADMIN_PASSWORD)).toContain(`local password set for user '${ADMIN}'`);
+  });
+
+  test.afterAll(async () => {
+    // A failed test must not leave the provider slow for the next spec.
+    await managementDelay(0).catch(() => undefined);
   });
 
   test('add provider: address of the tenant, checks with UserInfo, test sign-in, save', async ({ page }) => {
@@ -80,6 +91,32 @@ test.describe('Single sign-on with the ams.identity template (test identity prov
     await expect(page.getByTestId('credentials-error')).toContainText('ams.identity rejected the account name or password');
     await expect(page.getByTestId('credentials-input-password')).toHaveValue('');
     await shotCredentials(page, 'sso-lauf-registrieren-fehler-zugangsdaten');
+
+    // The right account registers. The provider answers slowly for the picture of the running
+    // state: the fields and the button are disabled, the way out is hidden.
+    await managementDelay(2000);
+    await page.getByTestId('credentials-input-password').fill('alex-admin-password');
+    await page.getByTestId('credentials-register').click();
+    await expect(page.getByTestId('credentials-register')).toHaveText('Registering…');
+    await expect(page.getByTestId('credentials-register')).toBeDisabled();
+    await expect(page.getByTestId('credentials-input-username')).toBeDisabled();
+    await expect(page.getByTestId('credentials-manual')).toHaveCount(0);
+    await expect(page.getByTestId('credentials-error')).toHaveCount(0);
+    // "Back" stays, disabled (design 713:9076).
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeDisabled();
+    // A full-page picture of a scrolled page draws the fixed header in the middle.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shotCredentials(page, 'sso-lauf-registrieren-laeuft', { busy: true });
+    await expect(page.getByTestId('credentials-registered')).toContainText(`Registered as rsgo:${suggested}:web`);
+    await managementDelay(0);
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeEnabled();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shotCredentials(page, 'sso-lauf-registriert');
+
+    // "Register again" shows the form again; from there the manual way out.
+    await page.getByTestId('register-again').click();
+    await expect(page.getByTestId('credentials-register')).toHaveText('Register automatically');
+    await expect(page.getByTestId('credentials-input-username')).toHaveValue('');
 
     // The manual way out and back to the registration with an account.
     await page.getByTestId('credentials-manual').click();

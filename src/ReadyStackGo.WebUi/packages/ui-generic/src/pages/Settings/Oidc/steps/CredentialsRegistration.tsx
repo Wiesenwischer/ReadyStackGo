@@ -247,7 +247,7 @@ export function CredentialsRegisterStep({ session, onSession, onNext, onBack, on
 
   return (
     <>
-      <StepHeading title={`Register ReadyStackGo at ${name}`} description={form?.texts.intro} />
+      <StepHeading title={`Register ReadyStackGo at ${name}`} description={mode === "registered" ? undefined : form?.texts.intro} />
 
       {mode === "registered" ? (
         <>
@@ -302,7 +302,7 @@ export function CredentialsRegisterStep({ session, onSession, onNext, onBack, on
       )}
 
       <StepFooter
-        onBack={busy ? undefined : onBack}
+        onBack={onBack}
         onCancel={onCancel}
         busy={busy}
         primaryDisabled={mode !== "registered" || !session.registeredInSession}

@@ -48,7 +48,11 @@ export function setLocalPassword(username: string, password: string): string {
   }).toString();
 }
 
-export type ShotOptions = { docs?: string; dark?: boolean };
+/**
+ * `busy`: the page waits on a request on purpose (a running state), so the picture is taken
+ * without waiting for the network to settle.
+ */
+export type ShotOptions = { docs?: string; dark?: boolean; busy?: boolean };
 
 /**
  * Returns the screenshot function of a spec: pictures go to docs/plans/&lt;plan&gt;/bilder, with
@@ -59,7 +63,7 @@ export function screenshots(plan: string) {
   fs.mkdirSync(directory, { recursive: true });
 
   return async function shot(page: Page, name: string, options: ShotOptions = {}) {
-    await page.waitForLoadState('networkidle');
+    if (!options.busy) await page.waitForLoadState('networkidle');
     // Colour transitions (focus, error borders, theme) would otherwise be caught halfway.
     await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
     await page.screenshot({ path: path.join(directory, `${name}.png`), fullPage: true });
