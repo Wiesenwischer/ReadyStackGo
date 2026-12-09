@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -52,6 +53,15 @@ public sealed class TestIdentityProviderHost : IAsyncDisposable
 
     /// <summary>Delay of ReadyStackGo's calls to the token endpoint (a slow provider).</summary>
     public TimeSpan TokenDelay { get; set; }
+
+    /// <summary>The paths of ReadyStackGo's server-side calls that reached the provider, in order.</summary>
+    public ConcurrentQueue<string> ServerCalls { get; } = new();
+
+    /// <summary>
+    /// Runs before ReadyStackGo's server-side call reaches the provider, e.g. to hold a
+    /// registration at a chosen call while the test does something else.
+    /// </summary>
+    public Func<HttpRequestMessage, CancellationToken, Task>? BeforeServerCall { get; set; }
 
     /// <summary>When true, ReadyStackGo's calls to the PAR endpoint answer 503 (the client check fails, pairing works).</summary>
     public bool ParUnavailable { get; set; }
@@ -131,6 +141,11 @@ public sealed class TestIdentityProviderHost : IAsyncDisposable
                 throw new HttpRequestException(HttpRequestError.ConnectionError,
                     "Connection refused (test identity provider switched off)");
             }
+            if (host.BeforeServerCall is { } before)
+            {
+                await before(request, cancellationToken);
+            }
+            host.ServerCalls.Enqueue(request.RequestUri!.AbsolutePath);
             if (host.ParUnavailable && request.RequestUri!.AbsolutePath.EndsWith("/par", StringComparison.Ordinal))
             {
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { RequestMessage = request };

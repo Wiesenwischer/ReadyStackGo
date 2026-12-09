@@ -265,6 +265,81 @@ public class WizardAmsIdentityIntegrationTests : IAsyncLifetime
 
         error.GetProperty("code").GetString().Should().Be("unreachable");
         error.GetProperty("inputErrors").GetProperty("authority").GetString().Should().Contain("No OpenID Connect discovery");
+        ctx.Idp.ServerCalls.Should().NotContain(path => path.EndsWith("/token"), "no account name or password left this installation");
+        ctx.Idp.ServerCalls.Should().NotContain(path => path.Contains("/api/"), "no management call either");
+        (await ctx.Browser.GetAsync("/api/wizard/sso/status")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    // ------------------------------------------------------------------ one registration at a time (E24)
+
+    /// <summary>
+    /// Holds the registration at its sign-in for registrations (V1) until the returned source
+    /// completes; the first task completes once a registration waits there.
+    /// </summary>
+    private static (Task Arrived, TaskCompletionSource Release) HoldAtTheRegistrationSignIn(SsoTestContext ctx)
+    {
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var held = 0;
+        ctx.Idp.BeforeServerCall = async (request, ct) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/identity/main/oidc/token" && Interlocked.Exchange(ref held, 1) == 0)
+            {
+                arrived.TrySetResult();
+                await release.Task.WaitAsync(ct);
+            }
+        };
+        return (arrived.Task.WaitAsync(TimeSpan.FromSeconds(30)), release);
+    }
+
+    [Fact]
+    public async Task SecondStartWhileARegistrationRuns_Is409RegistrationRunning_AndAnotherAttemptLaterWorks()
+    {
+        var ctx = await StartAsync();
+        var (arrived, release) = HoldAtTheRegistrationSignIn(ctx);
+
+        var first = ctx.Browser.PostJsonAsync("/api/wizard/sso/start", StartRequest());
+        await arrived;
+
+        // A second tab (another browser, no shared cookie) while the first registration runs.
+        using var secondTab = ctx.NewBrowser();
+        var error = await Expect(secondTab.PostJsonAsync("/api/wizard/sso/start", StartRequest()), HttpStatusCode.Conflict);
+        error.GetProperty("code").GetString().Should().Be("registration_running");
+        error.GetProperty("title").GetString().Should().Be("A registration is already running");
+        (await secondTab.GetAsync("/api/wizard/sso/status")).StatusCode.Should().Be(HttpStatusCode.NotFound, "the second start left no run");
+
+        release.SetResult();
+        (await Expect(first)).GetProperty("signIn").GetBoolean().Should().BeTrue();
+        var registered = (await ctx.OidcSettings.GetByNameAsync(ProviderName))!.ClientSecret;
+
+        // The lock is released: the second tab may start now and renews the same registration.
+        await Expect(secondTab.PostJsonAsync("/api/wizard/sso/start", StartRequest()));
+        (await ctx.OidcSettings.GetAllAsync()).Should().ContainSingle(p => p.Template == TemplateId);
+        (await ctx.OidcSettings.GetByNameAsync(ProviderName))!.ClientSecret.Should().NotBe(registered);
+    }
+
+    [Fact]
+    public async Task ProviderSetUpElsewhereDuringTheRegistration_Is409RegistrationFailed_AndLeavesNoRun()
+    {
+        var ctx = await StartAsync();
+        var (arrived, release) = HoldAtTheRegistrationSignIn(ctx);
+
+        var start = ctx.Browser.PostJsonAsync("/api/wizard/sso/start", StartRequest());
+        await arrived;
+
+        // The provider name was chosen before the registration; now another provider takes it.
+        await ctx.AddProviderAsync(name: ProviderName, enabled: true);
+        release.SetResult();
+
+        var error = await Expect(start, HttpStatusCode.Conflict);
+        error.GetProperty("code").GetString().Should().Be("registration_failed");
+        error.GetProperty("message").GetString().Should().Contain("set up elsewhere");
+
+        // No run: a reload shows the card again, not the pairing's address view.
+        (await ctx.Browser.GetAsync("/api/wizard/sso/status")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var provider = await ctx.OidcSettings.GetByNameAsync(ProviderName);
+        provider!.Template.Should().Be(OidcProviderSettings.GenericTemplateId, "the other provider stays as it was");
+        provider.ClientId.Should().Be(TestIdentityProviderHost.ManualClientId);
     }
 
     [Theory]

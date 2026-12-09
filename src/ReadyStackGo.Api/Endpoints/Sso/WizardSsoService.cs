@@ -31,6 +31,16 @@ public class WizardSsoRunStore
     public bool TryBeginContinue(string id) => _continuing.TryAdd(id, 0);
 
     public void EndContinue(string id) => _continuing.TryRemove(id, out _);
+
+    private int _registering;
+
+    /// <summary>
+    /// Marks a registration with entered credentials as in progress, for the whole installation
+    /// (before the first administrator there is no session to bind it to); false if one runs.
+    /// </summary>
+    public bool TryBeginRegistration() => Interlocked.CompareExchange(ref _registering, 1, 0) == 0;
+
+    public void EndRegistration() => Interlocked.Exchange(ref _registering, 0);
 }
 
 /// <summary>
@@ -46,6 +56,9 @@ public class WizardSsoRunStore
 public class WizardSsoService
 {
     public const string HttpsRequired = "https_required";
+
+    /// <summary>A second start while a registration with entered credentials runs (E24).</summary>
+    public const string RegistrationRunning = "registration_running";
 
     /// <summary>Field id of the provider address in error responses.</summary>
     public const string AuthorityField = "authority";
@@ -183,7 +196,10 @@ public class WizardSsoService
     /// The wizard path of a template with entered credentials: check the inputs, check the
     /// discovery of the entered address (before any credentials leave this installation),
     /// register from the server, save the provider disabled and mark the run registered. A failed
-    /// registration leaves no run behind, so the form stays usable.
+    /// registration leaves no run behind, so the form stays usable. One such registration at a
+    /// time for the whole installation: two starts from two tabs would renew the same
+    /// registration, and the provider saved last could carry a secret the other start had
+    /// already replaced at the provider.
     /// </summary>
     private async Task<(WizardSsoRun Run, RegistrationStart? Start)> StartWithCredentialsAsync(
         HttpContext http, IdentityProviderTemplate template, IClientRegistrationMethod method, string baseUrl,
@@ -195,6 +211,27 @@ public class WizardSsoService
                 title: $"The address of {template.Name} is not valid",
                 inputErrors: Field(AuthorityField, "Enter an absolute http or https address."));
 
+        if (!_runs.TryBeginRegistration())
+        {
+            throw new SsoSetupException(RegistrationRunning,
+                $"Another registration with {template.Name} is running for this installation, perhaps in another tab. Wait a moment, then try again.",
+                StatusCodes.Status409Conflict,
+                title: "A registration is already running");
+        }
+        try
+        {
+            return await RegisterWithCredentialsAsync(http, template, method, baseUrl, authority, entered, ct);
+        }
+        finally
+        {
+            _runs.EndRegistration();
+        }
+    }
+
+    private async Task<(WizardSsoRun Run, RegistrationStart? Start)> RegisterWithCredentialsAsync(
+        HttpContext http, IdentityProviderTemplate template, IClientRegistrationMethod method, string baseUrl,
+        string authority, IReadOnlyDictionary<string, string>? entered, CancellationToken ct)
+    {
         var values = new RegistrationInputValues(entered ?? new Dictionary<string, string>());
         try
         {
@@ -256,10 +293,25 @@ public class WizardSsoService
             template.HasFixedAuthority ? null : authority);
         _runs.Put(run);
 
-        if (!await SaveProviderAsync(run, template, providerName, client, ct))
+        // A run whose provider could not be saved would bring a reload back to the pairing's
+        // address view instead of the card: remove it again. The registration at the provider
+        // stays; a new start renews it (same name, same redirect URI).
+        bool saved;
+        try
         {
+            saved = await SaveProviderAsync(run, template, providerName, client, ct);
+        }
+        catch
+        {
+            _runs.Remove(run.Id);
+            throw;
+        }
+        if (!saved)
+        {
+            _runs.Remove(run.Id);
             throw new SsoSetupException(WizardSsoFailure.RegistrationFailed,
-                $"The provider \"{providerName}\" was set up elsewhere in the meantime.", StatusCodes.Status409Conflict);
+                $"The provider \"{providerName}\" was set up elsewhere in the meantime.", StatusCodes.Status409Conflict,
+                title: $"{template.Name} did not register this installation");
         }
 
         lock (run)
